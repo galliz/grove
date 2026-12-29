@@ -71,7 +71,7 @@ static void help(void) {
          "  --sync            mark every frame as one update (default: large ones)\n"
          "  --frames N        stop after N frames, with fixed time steps\n"
          "  --help            show this text\n\n"
-         "Ctrl+C exits. Ctrl+Z suspends.");
+         "Esc goes back, q quits, Ctrl+Z suspends.");
 }
 
 static double number(const char *name, const char *text, double lo, double hi) {
@@ -261,17 +261,9 @@ static void term_enter(const Options *o) {
     mouse(!o->scene);
 }
 
-/* Stray keys must not fill the queue and block Ctrl+C. They are read, not flushed: a flush also
- * drops keys the kernel has not looked at yet, and with them a Ctrl+C pressed at that moment. */
-static void swallow_keys(void) {
-    char junk[1024];
-    ssize_t n = 1;
-    for (int i = 0; i < 64 && n > 0; i++) n = read(term.fd, junk, sizeof junk);
-    if (n < 0 && errno == EBADF) tcflush(term.fd, TCIFLUSH); /* output opened for writing only */
-}
-
 /* The next key that was typed; false if there is none. Never waits, except for a moment after an Esc:
- * the keys with an arrow on them send one too, and more behind it. */
+ * the keys with an arrow on them send one too, and more behind it. Every key is read, also those that
+ * mean nothing: left alone they would fill the queue and block Ctrl+C. */
 static bool next_key(Key *k) {
     static char typed[256];
     static size_t have;
@@ -391,13 +383,14 @@ static void use_setting(Options *o, int row) {
     }
 }
 
-/* Does what the typed keys say, in the launcher and in a scene started from it. False: leave Grove. */
-static bool obey_keys(Options *o) {
+/* Does what the typed keys say, in the launcher and in a scene. False: leave Grove. Esc goes back to
+ * the launcher, if the scene was started there. */
+static bool obey_keys(Options *o, bool menu) {
     static const Scene *last;
     Key k;
     while (next_key(&k)) {
         if (o->scene) {
-            if (k.code == 'q') return false;
+            if (k.code == 'q' || (k.code == KEY_BACK && !menu)) return false;
             if (k.code == KEY_BACK) o->scene = NULL;
             continue;
         }
@@ -423,8 +416,9 @@ int main(int argc, char **argv) {
     parse(&o, argc, argv);
     term.tty = isatty(term.fd);
     if (!term.tty && o.frames < 0) die("standard output is not a terminal%s (use --frames N to record)", "");
+    bool keys = term.tty && (fcntl(term.fd, F_GETFL) & O_ACCMODE) == O_RDWR; /* or it was opened for writing only */
     /* Without a scene: the launcher, if someone is there to choose. */
-    bool menu = !o.scene && term.tty && o.frames < 0 && grove_scene_count > 1 && (fcntl(term.fd, F_GETFL) & O_ACCMODE) == O_RDWR;
+    bool menu = !o.scene && keys && o.frames < 0 && grove_scene_count > 1;
     if (!o.scene && !menu) o.scene = grove_scenes[0];
     if (menu) { /* only the launcher looks at the settings, and what the command line says comes first */
         settings_load();
@@ -490,17 +484,18 @@ int main(int argc, char **argv) {
         double step = pause_after(&o, &grove), t = now();
         due += step;
         if (due < t - step) due = t; /* fell behind: skip, do not race to catch up */
-        if (term.tty || !o.stepped)
-            while (!got_quit && !got_winch && !got_stop && !got_cont && now() < due && !sleep_until(due, menu)) {}
-        if (menu) {
-            const Scene *was = o.scene;
-            if (!obey_keys(&o)) break;
-            due = fmin(due, now()); /* a key ends the wait early */
-            if (o.scene != was) {
-                mouse(!o.scene);
-                if (!(ok = open_scene(&o, w, h))) break;
-                last = due = now();
-            }
+        const Scene *was = o.scene;
+        bool stay = true, typed;
+        do { /* a key is obeyed at once; only the launcher shows a new picture for it */
+            typed = (term.tty || !o.stepped) && sleep_until(due, keys);
+            if (keys) stay = obey_keys(&o, menu);
+        } while (stay && o.scene == was && !(typed && !was) && (term.tty || !o.stepped) && !got_quit && !got_winch && !got_stop && !got_cont && now() < due);
+        if (!stay) break;
+        due = fmin(due, now());
+        if (o.scene != was) {
+            mouse(!o.scene);
+            if (!(ok = open_scene(&o, w, h))) break;
+            last = due = now();
         }
         t = now();
         dt = o.stepped ? step : t - last;
@@ -508,7 +503,7 @@ int main(int argc, char **argv) {
         last = t;
         if (term.tty && t >= housekeeping) {
             housekeeping = t + 1.0;
-            if (!menu) swallow_keys();
+            if (!keys) tcflush(term.fd, TCIFLUSH); /* they cannot be read, only dropped */
             int nw, nh;
             term_size(&nw, &nh); /* in case a SIGWINCH went missing */
             if (nw != grove.w || nh != grove.h) got_winch = 1;

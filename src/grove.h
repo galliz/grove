@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GROVE_VERSION "1.12.1"
+#define GROVE_VERSION "1.13.0"
 #define GROVE_MAX_W 1000
 #define GROVE_MAX_H 400
 #define TAU 6.2831853f

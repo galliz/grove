@@ -1,0 +1,21 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.cc }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, cc: gcc-10}
+          - {os: ubuntu-latest, cc: gcc}
+          - {os: ubuntu-latest, cc: clang}
+    steps:
+      - uses: actions/checkout@v7
+      - run: ${{ matrix.cc }} --version
+      - run: make -j4 CC=${{ matrix.cc }} everything
+      - run: make -j4 -k CC=${{ matrix.cc }} test

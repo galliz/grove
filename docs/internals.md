@@ -43,7 +43,8 @@ make gallery            gallery/index.html, recorded from the renderer
 make measure            CPU and memory of every scene
 ```
 
-`tools/loop.py` made the looping pictures in the README.
+`tools/loop.py` made the looping pictures in the README. GitHub builds and tests every change with an older
+and a current GCC and with Clang, see `.github/workflows/tests.yml`.
 
 ## The scenes
 

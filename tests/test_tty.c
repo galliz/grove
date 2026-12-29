@@ -275,7 +275,7 @@ static void hangup(void) { /* closing the window must not leave a process behind
     waitpid(leader, NULL, 0);
 }
 
-static void keys(void) { /* stray typing is swallowed and cannot block Ctrl+C */
+static void keys(void) { /* stray typing changes nothing and cannot block Ctrl+C; q and Esc end a scene */
     char *args[] = {"grove", "night", NULL};
     start(80, 24, args);
     watch(0.3);
@@ -291,6 +291,29 @@ static void keys(void) { /* stray typing is swallowed and cannot block Ctrl+C */
     type("\x03", 1);
     finish("Ctrl+C", 'E', 130);
     check_restored("after typing");
+
+    static const struct { const char *keys; int len; const char *name; } out[] = {{"q", 1, "q"}, {"Q", 1, "Q"}, {"\x1b", 1, "Esc"}, {"xx\x1b[Aq", 6, "q after others"}};
+    for (size_t i = 0; i < sizeof out / sizeof *out; i++) {
+        char *snow[] = {"grove", "snow", "--sync", NULL};
+        start(80, 24, snow);
+        watch(0.5);
+        int before = vt.updates;
+        for (int k = 0; k < 100; k++) type("x\x1b[B\x1bq \r", 8), watch(0.01); /* arrows, Alt+q, Enter: none of it ends a scene, or speeds it up */
+        CHECK(vt.updates - before >= 6 && vt.updates - before <= 18, "%d frames in a second of typing", vt.updates - before);
+        check_running("typing");
+        double t0 = now();
+        type(out[i].keys, (size_t)out[i].len);
+        finish(out[i].name, 'E', 0);
+        CHECK(now() - t0 < 0.5, "%s took %.0f ms", out[i].name, (now() - t0) * 1000);
+        check_restored(out[i].name);
+    }
+    char *slow[] = {"grove", "night", "--fps", "1", NULL}; /* not only when the next frame is due */
+    start(80, 24, slow);
+    watch(0.3);
+    double t0 = now();
+    type("q", 1);
+    finish("q between frames", 'E', 0);
+    CHECK(now() - t0 < 0.3, "q between frames took %.0f ms", (now() - t0) * 1000);
 }
 
 /* Looks for a text on the screen and tells where it begins. */

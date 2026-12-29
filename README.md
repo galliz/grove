@@ -18,17 +18,17 @@ processor core.
 
 ## Get it
 
-Grove runs on Linux, and on Windows through WSL. You need a C17 compiler and make.
+Grove is a single file for Linux, or for Windows with WSL. This downloads it:
 
 ```
-git clone https://github.com/galliz/grove
-cd grove
-make -j
-make install
+curl -fLo ~/.local/bin/grove --create-dirs https://github.com/galliz/grove/releases/latest/download/grove-linux-x86_64
+chmod +x ~/.local/bin/grove
 ```
 
-This puts a single program, `grove`, in `~/.local/bin`. If the linker finds no static C library, use
-`make -j LDFLAGS=-s`.
+If your shell does not find `grove` afterwards, open a new terminal, or add `~/.local/bin` to your `PATH`.
+
+To build it yourself you need a C17 compiler and make. `make -j` and `make install` put it in the same place.
+If the linker finds no static C library, use `make -j LDFLAGS=-s`.
 
 ## Use it
 
@@ -40,8 +40,7 @@ grove random      play any scene
 
 <img src="docs/launcher.gif" width="640" alt="The launcher: sixteen tiles with a small picture of each scene">
 
-Choose with the arrow keys or the mouse. Enter plays, Esc goes back and `q` quits. A scene you started by name
-ends with Ctrl+C.
+Choose with the arrow keys or the mouse. Enter plays, Esc goes back and `q` quits.
 
 The moon shows tonight's real phase. The last tile has settings for speed, activity, moon and eco mode, and
 `grove --help` lists more options.
