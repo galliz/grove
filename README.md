@@ -76,8 +76,7 @@ grove
 |---|---|
 | <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> or mouse | choose a scene |
 | <kbd>Enter</kbd> or click | play it |
-| <kbd>Esc</kbd> | go back |
-| <kbd>Q</kbd> | quit |
+| <kbd>Esc</kbd> or <kbd>Q</kbd> | back to the launcher; from there, quit |
 
 The last tile has settings for speed, activity, moon and eco mode.
 

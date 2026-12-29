@@ -1,7 +1,7 @@
 /* deep - jellyfish pulse and drift through suspended particles.
  *
  * A bell is a surface of revolution seen from slightly below: its canals run from the crown to
- * the margin over a rounded surface that slowly turns. Whatever hangs from it does not move by
+ * the margin over a rounded surface that turns very slowly. Whatever hangs from it does not move by
  * itself. Each piece of a tentacle passes through the places where the margin was a moment
  * earlier, so every beat travels down it as one long wave, and the light of the beat with it.
  * The water has no memory of its own either: where a particle is follows from the last beats. */
@@ -121,7 +121,7 @@ static void tentacles(Grove *g, const Jelly *j, int k, const Pose *now, float e)
 
 /* The frilled arms in the middle: one ribbon that turns as it hangs, so its edges cross. */
 static void ribbon(Grove *g, const Jelly *j, int k, const Pose *now) {
-    float own = now->size * 1.02f, turn = (float)fmod(g->t * 0.80, TAU), off = lane_of(j, k);
+    float own = now->size * 1.02f, turn = (float)fmod(g->t * 0.30, TAU), off = lane_of(j, k);
     if (now->size < 5.f) return;
     Trail tr;
     Near1 near = {0};
@@ -205,7 +205,7 @@ static void bell(Grove *g, const Jelly *j, const Pose *p, float e) {
 
     Pen pen;
     if (p->size >= 5.f) {
-        float turn = (float)fmod(g->t * 0.045 * (rnd(j->base, 9) < 0.5f ? -1.0 : 1.0) + (double)rnd(j->base, 10), 1.0) * TAU;
+        float turn = (float)fmod(g->t * 0.015 * (rnd(j->base, 9) < 0.5f ? -1.0 : 1.0) + (double)rnd(j->base, 10), 1.0) * TAU;
         int canals = p->size >= 9.f ? 10 : 6;
         float light[CANAL];
         for (int m = 0; m < fixed.canals; m++) light[m] = glow(p->beat, fixed.canal[m].v);
@@ -380,14 +380,14 @@ static void stir(const Grove *g, const Beat *beat, int n, const Mote *m, float *
 
 /* Marine snow: three depths sinking slowly, carried by one shared swell. */
 static void snow(Grove *g) {
-    static const uint8_t tone[] = {235, 238, 242};
+    static const uint8_t grey[] = {235, 237, 239}; /* half of them; the rest are the darkest blue there is */
     Beat beat[BEATS];
     int beats = recent_beats(g, beat);
     for (int i = 0; i < how_many_motes(g); i++) {
         Mote m = mote_at(g, i);
         float x, y;
         stir(g, beat, beats, &m, &x, &y);
-        dot(g, x, y, tone[nearness(i)], nearness(i) < 2);
+        dot(g, x, y, rnd(m.id, 77) < 0.5f ? 17 : grey[nearness(i)], nearness(i) < 2);
     }
 }
 

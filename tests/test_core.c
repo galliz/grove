@@ -513,18 +513,60 @@ static int inked(const Grove *g, const char *set, int from, int to) { /* cells o
     return n;
 }
 
-/* jellyfish, and fireflies over water */
+/* jellyfish, and fireflies over water; sand in the wind */
 static void life_tests(void) {
-    static Grove g;
-    /* there is always a jellyfish in view */
+    static Grove g, still;
+    /* sand comes in gusts, and in between the air is nearly clear */
+    int calm = 0, lulls = 0, gusts = 0, sand = 0;
+    for (uint32_t seed = 1; seed <= 6; seed++) {
+        bool quiet = false;
+        grove_open(&g, find("desert"), 100, 30, seed, 1.f), grove_open(&still, find("desert"), 100, 30, seed, 0.f);
+        for (int f = 0; f < 600; f++) {
+            int n = 0;
+            grove_frame(&g, 1.0), grove_frame(&still, 1.0);
+            for (int i = 0; i < 3000; i++) n += memcmp(&g.cur[i], &still.cur[i], 3) != 0;
+            if (n < 16 && !quiet) quiet = true, lulls++;
+            if (n > 22) quiet = false;
+            sand += n, calm += quiet, gusts += n > 45;
+        }
+        grove_close(&g), grove_close(&still);
+    }
+    CHECK(sand > 3600 * 20 && sand < 3600 * 36, "%d cells of sand in the air", sand / 3600);
+    CHECK(calm > 3600 / 4 && calm > lulls * 12 && gusts > 360, "in an hour of desert %d lulls last %d seconds, gusts %d", lulls, calm, gusts);
+
+    /* there is always a jellyfish in view, among particles of dark grey and the darkest blue */
+    int grey = 0, blue = 0, vivid = 0;
     for (uint32_t seed = 1; seed <= 12; seed++) {
         int least = 3000;
         grove_open(&g, find("deep"), 100, 30, seed, 1.f);
         for (int f = 0; f < 400; f++) {
             grove_frame(&g, 2.0);
             least = imin(least, inked(&g, "\\/|()", 0, 30));
+            for (int i = 0; i < 3000; i++) {
+                int c = g.cur[i].fg;
+                grey += c == 235 || c == 239, blue += c == 17, vivid += (c > 17 && c < 22) || (c > 24 && c < 28); /* 24 and 237 are in the jellyfish */
+            }
         }
         CHECK(least >= 12, "deep seed %u: only %d strokes of jellyfish at one moment", seed, least);
+        grove_close(&g);
+    }
+    CHECK(!vivid && blue > 4800 * 20 && grey > 4800 * 10, "in deep %d cells are grey, %d dark blue and %d a brighter blue", grey / 4800, blue / 4800, vivid);
+
+    /* reeds stay below the tops of the trees behind them */
+    static const int sizes[][2] = {{100, 30}, {120, 30}, {80, 24}, {200, 60}};
+    for (uint32_t k = 0; k < 40; k++) {
+        const int w = sizes[k % 4][0], h = sizes[k % 4][1];
+        grove_open(&g, find("fireflies"), w, h, k * 7u + 1u, 1.f);
+        for (int f = 0; f < 20; f++) {
+            int high = 0;
+            grove_frame(&g, 7.0);
+            for (int x = 0; x < w; x++)
+                for (int y = 0; y < h && g.back[y * w + x].z != GROUND; y++) {
+                    int c = g.cur[y * w + x].fg; /* some stars have the colour of the heads, 137 */
+                    high += c == 64 || c == 65 || c == 94 || c == 107 || c == 150 || c == 180 || g.cur[y * w + x].ch == '#';
+                }
+            CHECK(!high, "fireflies seed %u at %dx%d: %d cells of reeds above the trees", k * 7u + 1u, w, h, high);
+        }
         grove_close(&g);
     }
 
@@ -1044,7 +1086,7 @@ static void launcher_tests(void) {
 
     static const struct { const char *s; int used, code; } key[] = {
         {"\x1b[A", 3, KEY_UP}, {"\x1bOB", 3, KEY_DOWN}, {"\x1b[1;5C", 6, KEY_RIGHT}, {"\x1b[Z", 3, KEY_LEFT}, {"\x1b[1~", 4, KEY_HOME}, {"\x1b[F", 3, KEY_END},
-        {"\r", 1, KEY_ENTER}, {" ", 1, KEY_ENTER}, {"Q", 1, 'q'}, {"\x1b\x1b", 1, KEY_BACK}, {"\x1b[5~", 4, 0}, {"\x1bx", 2, 0}, {"7", 1, 0}, {"\xc3", 1, 0},
+        {"\r", 1, KEY_ENTER}, {" ", 1, KEY_ENTER}, {"Q", 1, KEY_BACK}, {"q", 1, KEY_BACK}, {"\x1b\x1b", 1, KEY_BACK}, {"\x1b[5~", 4, 0}, {"\x1bx", 2, 0}, {"7", 1, 0}, {"\xc3", 1, 0},
         {"\x1b", 0, 0}, {"\x1b[", 0, 0}, {"\x1b[<0;12;", 0, 0}, {"\x1b[<0;12;7m", 10, KEY_CLICK}, {"\x1b[<0;12;7M", 10, KEY_POINT}, {"\x1b[<35;12;7M", 11, KEY_POINT},
         {"\x1b[<2;12;7m", 10, KEY_POINT}, {"\x1b[<64;12;7M", 11, 0}};
     Key k;

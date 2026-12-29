@@ -93,7 +93,7 @@ The figures follow the processor's clock. This machine sometimes throttles itsel
 nominal clock, and everything then takes two to three times as long.
 
 The launcher takes no measurable processor time while it waits, and sends nothing to the terminal.
-The scenes themselves have not changed since 1.10.0.
+Of the scenes, only `desert`, `deep` and `fireflies` have changed since 1.10.0, and none became heavier.
 
 **The terminal** does its own work to draw the result, and more of it than grove. For Windows Terminal
 1.25 in a window of 100 × 30, from process cycle counts and Windows GPU counters:

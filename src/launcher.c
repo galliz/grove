@@ -198,8 +198,8 @@ static void draw_settings(Grove *g) {
     }
     const char *note = settings_kept ? settings[page.row].about : "this cannot be saved and ends with grove";
     if (low < g->h - 2 && (int)strlen(note) <= g->w) centred(g, 0, g->w, g->h - 2, note, NAME);
-    static const char *const does[] = {"arrows", "change", "esc", "back", "q", "quit"};
-    keys(g, does, 3);
+    static const char *const does[] = {"arrows", "change", "esc", "back"};
+    keys(g, does, 2);
 }
 
 static Choice settings_key(int w, int h, Key k) {
@@ -257,7 +257,6 @@ const char *launcher_name(void) { return tiles[page.at].name; }
 int launcher_setting(void) { return page.row; }
 
 Choice launcher_key(int w, int h, Key k) {
-    if (k.code == 'q') return QUIT;
     if (page.settings) return settings_key(w, h, k);
     Plan p = plan(w, h);
     int at = page.at, under;
@@ -290,7 +289,7 @@ size_t key_decode(const char *s, size_t n, Key *k) {
     if (!n) return 0;
     if (s[0] != '\x1b') {
         char c = s[0];
-        k->code = c == '\r' || c == '\n' || c == ' ' ? KEY_ENTER : c == '\t' ? KEY_RIGHT : c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c >= 'a' && c <= 'z' ? c : 0;
+        k->code = c == '\r' || c == '\n' || c == ' ' ? KEY_ENTER : c == '\t' ? KEY_RIGHT : c == 'q' || c == 'Q' ? KEY_BACK : c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c >= 'a' && c <= 'z' ? c : 0;
         return 1;
     }
     if (n < 2) return 0;

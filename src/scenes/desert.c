@@ -115,11 +115,13 @@ static void draw(Grove *g) {
     const Plan *p = g->mem;
     float w = (float)g->w, h = (float)g->h, span = w + 30.f;
     double t = g->t;
+    float swell = noise1(t * 0.09, g->seed + 70u);
+    swell *= swell < 0.f ? 1.f : 0.4f; /* the lulls are deeper than the gusts are strong */
     star_field(g, g->w * g->h / 55, (int)(h * 0.52f), 1.1f);
     static const uint8_t sand[DUNES][3] = {{236, 238, 240}, {238, 95, 137}, {95, 137, 180}, {95, 180, 223}};
     for (int k = 1; k < p->layers; k++) {
         const float *y = profile(g, k);
-        int n = (int)(w * (0.35f + 0.25f * (float)k) * g->intensity);
+        int n = (int)(w * (0.25f + 0.17f * (float)k) * g->intensity);
         float speed = 5.f + 3.4f * (float)k;
         for (int i = 0; i < n; i++) {
             uint32_t id = g->seed + 4000u + (uint32_t)(k * 3000 + i);
@@ -128,10 +130,10 @@ static void draw(Grove *g) {
             float x = (float)(pos - floor(pos)) * span - 15.f;
             int cx = (int)floorf(x);
             if (cx < 1 || cx >= g->w - 1) continue;
-            /* gusts are fronts that travel along the ridge with the wind */
-            float gust = noise1(x * 0.035 - t * speed * 0.028, g->seed + 60u + (uint32_t)k) + 0.4f * noise1(t * 0.17, g->seed + 70u);
+            /* gusts are fronts that travel along the ridge with the wind; between them the air clears */
+            float gust = noise1(x * 0.035 - t * speed * 0.028, g->seed + 60u + (uint32_t)k) + swell;
             float slope = y[cx + 1] - y[cx - 1]; /* positive on the lee side */
-            float strength = gust * 0.9f + 0.18f - rnd(id, lap + 3u) * 0.75f;
+            float strength = gust * 0.9f - rnd(id, lap + 3u) * 0.75f;
             if (strength < 0.f) continue;
             /* grains hug the windward slope, then sail off the crest */
             int up = imax(0, cx - (int)(h * 0.38f));

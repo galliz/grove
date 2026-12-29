@@ -61,7 +61,8 @@ static void layout(Grove *g) {
         float edge = fabsf(x / w - 0.47f) * 2.f; /* open water in the middle */
         float clump = 0.35f + 0.65f * noise1(x * 0.055, g->seed + 31u) + edge * 0.7f;
         if (clump < 0.25f || rnd(id, 6) > clump + 0.25f) continue;
-        b->reed[n++] = (Reed){.x = x, .len = h * rndr(id, 7, 0.38f, 0.78f) * clampf(clump, 0.5f, 1.0f), .id = id, .fg = rnd(id, 9) < 0.5f ? 65 : 64, .head = rnd(id, 8) < 0.38f};
+        float len = h * rndr(id, 7, 0.38f, 0.78f) * clampf(clump, 0.5f, 1.0f), most = h * rndr(id, 10, 0.40f, 0.49f); /* below the treetops */
+        b->reed[n++] = (Reed){.x = x, .len = fminf(len, most), .id = id, .fg = rnd(id, 9) < 0.5f ? 65 : 64, .head = rnd(id, 8) < 0.38f};
     }
     b->all = n;
     for (int i = 0; i < n; i++) b->reed[i].steps = (int)(b->reed[i].len * 4.f), b->reed[i].first = points, points += b->reed[i].steps + 1;
@@ -195,10 +196,10 @@ static void draw(Grove *g) {
     float step = smooth(-0.15f, 0.55f, noise1(t * 0.021 + 0.35, g->seed + 50u)), loose = 1.f - 0.84f * step;
     for (int i = 0; i < n; i++) {
         uint32_t id = g->seed + 700u + (uint32_t)i * 13u;
-        double s = t * (0.045 + 0.04 * rnd(id, 1)) + rnd(id, 2) * 90.0;
+        double s = t * (0.027 + 0.024 * rnd(id, 1)) + rnd(id, 2) * 90.0;
         /* slow wander over the whole meadow plus small loops */
-        float x = 0.5f + 0.72f * noise1(s, id) + 0.035f * sinf((float)(t * 0.8) + (float)i * 1.7f);
-        float y = 0.60f + 0.42f * noise1(s * 1.2 + 40.0, id + 1u) + 0.022f * cosf((float)(t * 0.63) + (float)i);
+        float x = 0.5f + 0.72f * noise1(s, id) + 0.035f * sinf((float)(t * 0.48) + (float)i * 1.7f);
+        float y = 0.60f + 0.42f * noise1(s * 1.2 + 40.0, id + 1u) + 0.022f * cosf((float)(t * 0.38) + (float)i);
         double beat = t / 4.7 + (double)(loose * 3.f * rnd(id, 4)) + (double)(loose * 0.8f * noise1(t * 0.05, id + 3u)) - (double)(0.45f * x * (1.f - loose));
         float b = (float)(beat - floor(beat));
         float quiet = smooth(-0.75f, -0.3f, noise1(t * 0.07, id + 6u));

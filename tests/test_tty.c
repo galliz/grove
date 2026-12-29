@@ -361,12 +361,12 @@ static void launcher(void) { /* choosing by keys and by mouse, there and back, a
     press(click, "[ ocean ]", true);
     snprintf(click, sizeof click, "\x1b[<0;%d;%dM\x1b[<0;%d;%dm", x + 1, y - 1, x + 1, y - 1);
     press(click, NULL, false);
-    press("\x1b", "[ ocean ]", true);
+    press("q", "[ ocean ]", true); /* like Esc: back, not out */
     press("\x1b[F", "[ settings ]", true);
     type("\r", 1);
     watch(0.2);
     CHECK(shows("S e t t i n g s", NULL, NULL) && !shows(" ocean ", NULL, NULL), "the settings page");
-    press("\x1b", "[ settings ]", true);
+    press("q", "[ settings ]", true);
     press("\x1b[D", "[ random ]", true);
     press("\n", NULL, false);
 
@@ -390,7 +390,7 @@ static void launcher(void) { /* choosing by keys and by mouse, there and back, a
     finish("q", 'E', 0);
     check_restored("after q");
 
-    static const struct { const char *keys; int code; } out[] = {{"\x1b", 0}, {"q", 0}, {"\x03", 130}, {"\rq", 0}, {"\r\x03", 130}};
+    static const struct { const char *keys; int code; } out[] = {{"\x1b", 0}, {"q", 0}, {"\x03", 130}, {"\rqq", 0}, {"\r\x03", 130}};
     for (size_t i = 0; i < sizeof out / sizeof *out; i++) {
         char *eco[] = {"grove", "--eco", "--seed", "3", NULL};
         start(i & 1 ? 40 : 120, i & 1 ? 12 : 30, eco);
@@ -474,6 +474,7 @@ static void chosen_settings(void) {
     watch(1.4);
     CHECK(unlike(&set) == 0, "%d cells of ocean are not as the settings say", unlike(&set));
     CHECK(unlike(&plain) > 100, "the settings change only %d cells", unlike(&plain));
+    press("q", "[ ocean ]", true);
     type("q", 1);
     finish("q", 'E', 0);
     check_restored("after setting");

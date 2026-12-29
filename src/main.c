@@ -71,7 +71,7 @@ static void help(void) {
          "  --sync            mark every frame as one update (default: large ones)\n"
          "  --frames N        stop after N frames, with fixed time steps\n"
          "  --help            show this text\n\n"
-         "Esc goes back, q quits, Ctrl+Z suspends.");
+         "q and Esc go back or quit, Ctrl+Z suspends.");
 }
 
 static double number(const char *name, const char *text, double lo, double hi) {
@@ -383,15 +383,16 @@ static void use_setting(Options *o, int row) {
     }
 }
 
-/* Does what the typed keys say, in the launcher and in a scene. False: leave grove. Esc goes back to
- * the launcher, if the scene was started there. */
+/* Does what the typed keys say, in the launcher and in a scene. False: leave grove. Esc and q end
+ * a scene: back to the launcher, if it was started there. */
 static bool obey_keys(Options *o, bool menu) {
     static const Scene *last;
     Key k;
     while (next_key(&k)) {
         if (o->scene) {
-            if (k.code == 'q' || (k.code == KEY_BACK && !menu)) return false;
-            if (k.code == KEY_BACK) o->scene = NULL;
+            if (k.code != KEY_BACK) continue;
+            if (!menu) return false;
+            o->scene = NULL;
             continue;
         }
         Choice c = launcher_key(grove.w, grove.h, k);

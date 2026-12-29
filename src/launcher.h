@@ -7,7 +7,7 @@
 /* Drawn like a scene, but it only changes when a key is pressed. */
 extern const Scene launcher;
 
-/* A letter is its own code. */
+/* A letter is its own code, except q, which is KEY_BACK like Esc. */
 enum { KEY_LEFT = 256, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_HOME, KEY_END, KEY_ENTER, KEY_BACK, KEY_POINT, KEY_CLICK };
 typedef struct {
     int code; /* 0: nothing of interest */
