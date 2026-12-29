@@ -48,7 +48,7 @@ static void print_scenes(FILE *f, bool about) {
 
 static void help(void) {
     if (grove_scene_count > 1)
-        puts("Grove " GROVE_VERSION " - quiet nature animations for the terminal\n\n"
+        puts("grove " GROVE_VERSION " - quiet nature animations for the terminal\n\n"
              "Usage:\n"
              "  grove [options]           choose a scene from a page of pictures\n"
              "  grove <scene> [options]   play a scene\n"
@@ -192,7 +192,7 @@ static struct {
 
 static volatile sig_atomic_t got_quit, got_winch, got_stop, got_cont;
 
-/* CAN aborts any half-written sequence, then every mode Grove changed is undone. */
+/* CAN aborts any half-written sequence, then every mode grove changed is undone. */
 static const char LEAVE[] = "\x18\x1b[?2026l\x1b[0m\x1b[?7h\x1b[?1049l\x1b[?25h";
 /* Clicks, and movement where the terminal can report it, as plain numbers. Only the launcher asks for them. */
 static const char MOUSE_ON[] = "\x1b[?1000h\x1b[?1003h\x1b[?1006h", MOUSE_OFF[] = "\x18\x1b[?1003l\x1b[?1000l\x1b[?1006l";
@@ -383,7 +383,7 @@ static void use_setting(Options *o, int row) {
     }
 }
 
-/* Does what the typed keys say, in the launcher and in a scene. False: leave Grove. Esc goes back to
+/* Does what the typed keys say, in the launcher and in a scene. False: leave grove. Esc goes back to
  * the launcher, if the scene was started there. */
 static bool obey_keys(Options *o, bool menu) {
     static const Scene *last;

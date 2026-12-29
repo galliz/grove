@@ -1,54 +1,98 @@
+<div align="center">
+
 <img src="docs/lake.gif" width="100%" alt="The moon above mountains and a lake with ripples, drawn with text characters">
 
-# Grove
+# grove
 
-Quiet nature animations for the terminal. Start one and leave it running: Grove needs less than 1% of one
-processor core.
+**Quiet nature animations for the terminal**
+
+[![Release](https://img.shields.io/github/v/release/galliz/grove?label=release&labelColor=161b22&color=3d6b8c)](https://github.com/galliz/grove/releases/latest)
+[![Platform](https://img.shields.io/badge/runs_on-Linux_%7C_WSL-3d6b8c?labelColor=161b22)](#get-it)
+[![Tests](https://github.com/galliz/grove/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/galliz/grove/actions/workflows/tests.yml)
+[![Licence](https://img.shields.io/badge/licence-MIT-3d6b8c?labelColor=161b22)](LICENSE)
+
+[Get it](#get-it) · [Use it](#use-it) · [How it works](docs/internals.md)
 
 <table>
   <tr>
-    <td><img src="docs/fire.gif" alt="A campfire"></td>
-    <td><img src="docs/aurora.gif" alt="Northern lights above a forest"></td>
+    <td align="center"><img src="docs/fire.gif" alt="A campfire"><br><code>grove fire</code></td>
+    <td align="center"><img src="docs/aurora.gif" alt="Northern lights above a forest"><br><code>grove aurora</code></td>
   </tr>
   <tr>
-    <td><img src="docs/storm.gif" alt="Lightning behind a rainy window"></td>
-    <td><img src="docs/pond.gif" alt="Water lilies on a pond"></td>
+    <td align="center"><img src="docs/storm.gif" alt="Lightning behind a rainy window"><br><code>grove storm</code></td>
+    <td align="center"><img src="docs/pond.gif" alt="Water lilies on a pond"><br><code>grove pond</code></td>
   </tr>
 </table>
 
+</div>
+
+Start one and leave it running: grove needs less than 1% of one processor core. The moon shows tonight's real
+phase.
+
 ## Get it
 
-Grove is a single file for Linux, or for Windows with WSL. This downloads it:
+Paste this into a Linux or WSL terminal:
 
-```
-curl -fLo ~/.local/bin/grove --create-dirs https://github.com/galliz/grove/releases/latest/download/grove-linux-x86_64
+```sh
+curl -fLo ~/.local/bin/grove --create-dirs \
+  https://github.com/galliz/grove/releases/latest/download/grove-linux-x86_64
 chmod +x ~/.local/bin/grove
 ```
 
-If your shell does not find `grove` afterwards, open a new terminal, or add `~/.local/bin` to your `PATH`.
+> [!TIP]
+> If your shell does not find `grove`, open a new terminal, or add `~/.local/bin` to your `PATH`.
 
-To build it yourself you need a C17 compiler and make. `make -j` and `make install` put it in the same place.
-If the linker finds no static C library, use `make -j LDFLAGS=-s`.
+<details>
+<summary><b>Or build it from source</b></summary>
+
+<br>
+
+You need git, make and a C17 compiler.
+
+```sh
+git clone https://github.com/galliz/grove
+cd grove
+make -j
+make install
+```
+
+If the linker finds no static C library, use `make -j LDFLAGS=-s` instead of `make -j`.
+
+</details>
 
 ## Use it
 
-```
-grove             choose a scene from a page of pictures
-grove lake        play one scene
-grove random      play any scene
+Choose a scene in the launcher, or start one by name.
+
+### In the launcher
+
+```sh
+grove
 ```
 
 <img src="docs/launcher.gif" width="640" alt="The launcher: sixteen tiles with a small picture of each scene">
 
-Choose with the arrow keys or the mouse. Enter plays, Esc goes back and `q` quits.
+| Key | Action |
+|---|---|
+| <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> or mouse | choose a scene |
+| <kbd>Enter</kbd> or click | play it |
+| <kbd>Esc</kbd> | go back |
+| <kbd>Q</kbd> | quit |
 
-The moon shows tonight's real phase. The last tile has settings for speed, activity, moon and eco mode, and
+The last tile has settings for speed, activity, moon and eco mode.
+
+### By name
+
+```sh
+grove lake
+```
+
+The names are `fire`, `rain`, `storm`, `ocean`, `fireflies`, `night`, `aurora`, `snow`, `lake`, `clouds`, `pond`,
+`desert`, `cave` and `deep`, or `random` for a surprise. <kbd>Esc</kbd> or <kbd>Q</kbd> ends the scene, and
 `grove --help` lists more options.
-
-**Scenes:** fire, rain, storm, ocean, fireflies, night, aurora, snow, lake, clouds, pond, desert, cave, deep.
 
 ## More
 
 - `gallery/index.html` shows every scene in a browser, offline.
-- [How Grove works](docs/internals.md): the code, adding a scene, measurements.
+- [How grove works](docs/internals.md): the code, adding a scene, measurements.
 - Licence: [MIT](LICENSE).

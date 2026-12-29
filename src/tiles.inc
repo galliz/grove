@@ -1,8 +1,18 @@
 /* The launcher's pictures, one per tile, 28 columns by 5 rows. A smaller tile shows the middle of the same
  * picture: columns go evenly from both sides, the top row goes first and then the bottom one. So whatever
  * tells what a picture is stands in the middle 12 columns and the middle 3 rows.
- * Below each picture is its colour key: letters of ink[], '.' where nothing is drawn. '@' hides the moon. */
-static const uint8_t ink[26] = {
+ * Below each picture is its colour key: letters of ink[], '.' where nothing is drawn. '@' hides the moon.
+ * Each letter has two colours: the first about 30% darker, as near as the palette comes, for the tiles that are
+ * not chosen, and the full one for the tile that is. */
+static const uint8_t ink[2][26] = {{
+    235, 237, 242, 248,
+    238, 60,  103, 247,
+    24,  60,  67,  103,
+    58,  65,  65,
+    52,  88,  94,  136, 144,
+    239, 94,  137,
+    97,  60,  137,
+}, {
     237, 240, 246, 255,      /* a-d  shadow to white */
     60,  103, 146, 189,      /* e-h  land and clouds, dark to moonlit */
     25,  67,  110, 153,      /* i-l  water, deep to bright */
@@ -10,13 +20,18 @@ static const uint8_t ink[26] = {
     88,  124, 172, 221, 230, /* p-t  embers to flame, moonlight */
     95,  137, 180,           /* u-w  wood and sand, dark to bright */
     183, 97,  223,           /* x-z  blossom, violet, lamplight */
-};
-static const uint8_t aurora_ink[26] = {
-    54, 24, 23, 22,          /* a-d  faint: violet to green */
-    97, 61, 30, 29,          /* e-h  the rays */
-    140, 104, 73, 79, 78, 120, /* i-n  their bright hem */
-    66, 60,                  /* o-p  snow */
-};
+}};
+static const uint8_t aurora_ink[2][26] = {{
+    53,  237, 237, 237,
+    60,  24,  23,  22,
+    97,  61,  30,  29,  65,  71,
+    240, 238,
+}, {
+    54,  24,  23,  22,           /* a-d  faint: violet to green */
+    97,  61,  30,  29,           /* e-h  the rays */
+    140, 104, 73,  79,  78, 120, /* i-n  their bright hem */
+    66,  60,                     /* o-p  snow */
+}};
 
 static const Tile tiles[] = {
     {"night", NULL, 0, 0, ink,

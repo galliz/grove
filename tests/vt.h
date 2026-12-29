@@ -1,4 +1,4 @@
-/* A tiny terminal emulator: just enough to check what Grove would show. */
+/* A tiny terminal emulator: just enough to check what grove would show. */
 #ifndef VT_H
 #define VT_H
 #include <stdbool.h>

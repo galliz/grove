@@ -1,4 +1,4 @@
-# How Grove works
+# How grove works
 
 ## The code
 
@@ -22,7 +22,8 @@
   difference, normally in one write. A frame over 2 KB still reaches the terminal in pieces, so
   it is marked as one synchronized update; otherwise the terminal paints it two or three times.
 - `src/launcher.c` has the page of tiles and reads the keys. Each picture exists once, in `src/tiles.inc`, 28 × 5
-  characters with its subject in the middle; a smaller tile shows the middle of the same picture.
+  characters with its subject in the middle; a smaller tile shows the middle of the same picture. All but the
+  chosen one are drawn in a second set of colours, about 30% darker.
 - `src/settings.c` has the settings, what each value means, and the file that keeps them.
 - `src/main.c` handles options, signals, the terminal and the clock.
 
@@ -72,14 +73,14 @@ other phase shows what a different night looks like.
 ## Settings
 
 They are kept in `~/.config/grove/settings`, a short text file, or below `$XDG_CONFIG_HOME` if that is set.
-Delete it to have everything back to normal. It is the only thing Grove ever writes. Only the launcher
+Delete it to have everything back to normal. It is the only thing grove ever writes. Only the launcher
 reads it: `grove lake` never does, and an option on the command line comes before its setting.
 
 ## Measurements
 
 Taken on an Intel Core i9-10885H under WSL 2.
 
-**Grove itself**, version 1.10.0, nine runs of 9 seconds per scene, user and kernel time together:
+**grove itself**, version 1.10.0, nine runs of 9 seconds per scene, user and kernel time together:
 
 | Window | Goal | Lightest scene | Heaviest scene | Peak resident memory |
 |---|---|---|---|---|
@@ -94,7 +95,7 @@ nominal clock, and everything then takes two to three times as long.
 The launcher takes no measurable processor time while it waits, and sends nothing to the terminal.
 The scenes themselves have not changed since 1.10.0.
 
-**The terminal** does its own work to draw the result, and more of it than Grove. For Windows Terminal
+**The terminal** does its own work to draw the result, and more of it than grove. For Windows Terminal
 1.25 in a window of 100 × 30, from process cycle counts and Windows GPU counters:
 
 | Scene | Frames per second | Processor, one core | Graphics |
@@ -123,7 +124,7 @@ fireflies, desert, cave and deep.
 
 ## Compatibility
 
-Grove uses ordinary xterm sequences: alternate screen, cursor visibility, autowrap and 256 colours.
+grove uses ordinary xterm sequences: alternate screen, cursor visibility, autowrap and 256 colours.
 It has been run in Windows Terminal 1.25 through WSL 2 and, for the automated tests, in an emulated
 terminal. Broad support across modern terminals (95%) is a goal. **It has not been measured.**
 

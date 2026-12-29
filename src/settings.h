@@ -17,7 +17,7 @@ typedef struct {
 
 extern Setting settings[SET_COUNT];
 
-extern bool settings_kept;       /* false: they could not be saved and end with Grove */
+extern bool settings_kept;       /* false: they could not be saved and end with grove */
 
 void settings_load(void); /* whatever the file does not say, or says wrongly, stays normal */
 void settings_save(void);

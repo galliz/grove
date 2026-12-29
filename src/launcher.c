@@ -14,7 +14,7 @@ typedef struct {
     const char *name;
     const char *about;  /* NULL: what the scene says about itself */
     int moon_x, moon_y; /* where the moon stands behind the picture; 0: none */
-    const uint8_t *pal;
+    const uint8_t (*pal)[26]; /* the colours of its key: dimmed, full */
     const char *art, *key;
 } Tile;
 
@@ -92,25 +92,25 @@ static int text(Grove *g, int x, int y, const char *s, int fg) {
 static void centred(Grove *g, int x, int w, int y, const char *s, int fg) { text(g, x + (w - (int)strlen(s)) / 2, y, s, fg); }
 
 /* The moon of the pictures, lit as it will be in the scenes. */
-static void small_moon(Grove *g, int x, int y) {
+static void small_moon(Grove *g, int x, int y, bool full) {
     static const char *const face[] = {".dYYb.", "8oc@@8", "`Y@@P\xB4"};
     float edge = cosf(TAU * grove_moon);
     for (int j = 0; j < 3; j++)
         for (int i = 0; i < 6; i++) {
             float u = ((float)i - 2.5f) / 3.f, v = ((float)j - 1.f) / 1.5f, half = sqrtf(1.f - v * v);
             bool lit = grove_moon < 0.5f ? u >= edge * half - 0.05f : u <= 0.05f - edge * half;
-            put(g, x + i, y + j, (unsigned char)face[j][i], lit ? 230 : 236);
+            put(g, x + i, y + j, (unsigned char)face[j][i], lit ? (full ? 230 : 144) : full ? 236 : 235);
         }
 }
 
-/* The middle of the picture, as much of it as w by h cells hold. */
-static void picture(Grove *g, const Tile *t, int x, int y, int w, int h) {
+/* The middle of the picture, as much of it as w by h cells hold, in full colours or dimmed. */
+static void picture(Grove *g, const Tile *t, bool full, int x, int y, int w, int h) {
     Cell cells[ART_W * ART_H];
     for (int i = 0; i < w * h; i++) cells[i] = (Cell){' ', 0, 0};
     Grove small = {.w = w, .h = h, .cur = cells}; /* drawing outside a canvas does nothing */
     int left = (ART_W - w) / 2, top = h < ART_H;
-    if (t->moon_y) small_moon(&small, t->moon_x - left, t->moon_y - top);
-    stamp_keyed(&small, -left, -top, t->art, t->key, t->pal);
+    if (t->moon_y) small_moon(&small, t->moon_x - left, t->moon_y - top, full);
+    stamp_keyed(&small, -left, -top, t->art, t->key, t->pal[full]);
     for (int i = 0; i < w * h; i++)
         if (cells[i].ch != ' ') put(g, x + i % w, y + i / w, cells[i].ch, cells[i].fg);
 }
@@ -135,7 +135,7 @@ static void tile(Grove *g, const Plan *p, int k) {
     int at = x + (p->w - wide) / 2, low = y + p->h - 1, fg = on ? CHOSEN : NAME;
     if (!p->names) {
         frame(g, p, x, y, on ? CHOSEN : FRAME);
-        picture(g, t, x + (p->framed ? 2 : 0), y + p->framed, p->pw, p->ph);
+        picture(g, t, on, x + (p->framed ? 2 : 0), y + p->framed, p->pw, p->ph);
         put(g, at - 1, low, ' ', 0), put(g, at + wide, low, ' ', 0);
         if (on) put(g, at - 2, low, '[', fg), put(g, at + wide + 1, low, ']', fg);
     } else if (on) {
@@ -196,7 +196,7 @@ static void draw_settings(Grove *g) {
             if (k == s->now) put(g, x, y, '[', fg), put(g, end + 1, y, ']', fg);
         }
     }
-    const char *note = settings_kept ? settings[page.row].about : "this cannot be saved and ends with Grove";
+    const char *note = settings_kept ? settings[page.row].about : "this cannot be saved and ends with grove";
     if (low < g->h - 2 && (int)strlen(note) <= g->w) centred(g, 0, g->w, g->h - 2, note, NAME);
     static const char *const does[] = {"arrows", "change", "esc", "back", "q", "quit"};
     keys(g, does, 3);
@@ -240,9 +240,9 @@ static void draw(Grove *g) {
     for (int k = 0; k < TILES; k++) tile(g, &p, k);
     const Tile *t = &tiles[page.at];
     if (p.names) {
-        if (p.ph) picture(g, t, (g->w - p.pw) / 2, 0, p.pw, p.ph);
+        if (p.ph) picture(g, t, true, (g->w - p.pw) / 2, 0, p.pw, p.ph);
     } else {
-        centred(g, 0, g->w, imax(0, p.y - 2), "G r o v e", CHOSEN);
+        centred(g, 0, g->w, imax(0, p.y - 2), "g r o v e", CHOSEN);
         if ((int)strlen(about(t)) <= g->w) centred(g, 0, g->w, g->h - 2, about(t), NAME);
     }
     const char *const does[] = {"arrows", "choose", "enter", page.at == SETTINGS ? "open" : "play", "esc", "back", "q", "quit"};

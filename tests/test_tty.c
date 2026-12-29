@@ -345,7 +345,7 @@ static void launcher(void) { /* choosing by keys and by mouse, there and back, a
     int x = 0, y = 0;
     start(100, 30, args);
     press("", "[ night ]", true);
-    CHECK(shows("G r o v e", NULL, NULL) && shows(" settings ", NULL, NULL), "the page is incomplete");
+    CHECK(shows("g r o v e", NULL, NULL) && shows(" settings ", NULL, NULL), "the page is incomplete");
     press("\x1b[C", "[ aurora ]", true);
     press("\x1bOB", "[ fireflies ]", true); /* the other way terminals send arrows */
     press("\x1b[A\x1b[D", "[ night ]", true);

@@ -996,13 +996,38 @@ static void launcher_tests(void) {
             CHECK(!wrong, "%s: %d cells of the picture differ at %dx%d", name[k], wrong, size[s][0], size[s][1]);
         }
     }
+    /* chosen it is the same picture, only brighter: the others are about 30% darker */
+    grove_resize(&g, 100, 30);
+    for (int k = 0; k < TILES; k++) {
+        static Cell dim[20 * 4];
+        int sum[2] = {0}, changed = 0, same = 0;
+        for (int on = 0; on < 2; on++) {
+            choose(on ? k : k + 1);
+            grove_frame(&g, 0);
+            if (!find_text(&g, name[k], &x, &y)) {
+                CHECK(false, "%s has no name", name[k]);
+                break;
+            }
+            x -= (24 - (int)strlen(name[k])) / 2 - 2, y -= 4;
+            for (int i = 0; i < 20 * 4; i++) {
+                Cell c = *cell_at(&g, x + i % 20, y + i / 20);
+                if (c.ch != ' ') sum[on] += bright(c.fg);
+                if (!on) dim[i] = c;
+                else if (c.ch != dim[i].ch) changed++;
+                else if (c.ch != ' ' && bright(c.fg) <= bright(dim[i].fg)) same++;
+            }
+        }
+        int part = 100 * sum[0] / imax(1, sum[1]);
+        CHECK(!changed && !same, "%s: %d cells change when it is chosen, %d do not get brighter", name[k], changed, same);
+        CHECK(part >= 60 && part <= 80, "%s has %d%% of its brightness while another tile is chosen", name[k], part);
+    }
     /* its moon is lit from the side tonight's is */
     for (int k = 0; k < 2; k++) {
         grove_moon = k ? 0.75f : 0.25f;
         grove_resize(&big, 200, 50);
         grove_frame(&big, 0);
         find_text(&big, "8oc@@8", &x, &y);
-        CHECK((cell_at(&big, x, y)->fg == 230) == (k == 1) && (cell_at(&big, x + 5, y)->fg == 230) == (k == 0), "phase %.2f of the small moon", (double)grove_moon);
+        CHECK((cell_at(&big, x, y)->fg == 144) == (k == 1) && (cell_at(&big, x + 5, y)->fg == 144) == (k == 0), "phase %.2f of the small moon", (double)grove_moon);
     }
     grove_moon = 0.5f;
     grove_close(&big);
