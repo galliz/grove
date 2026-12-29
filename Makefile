@@ -13,8 +13,9 @@ PREFIX  ?= $(HOME)/.local
 
 STD   := -std=c17 -Wall -Wextra -Wpedantic -Wshadow -ffunction-sections -fdata-sections
 # Several cells at a time. Nothing here changes a result: only errno and floating-point traps, which
-# Grove never looks at, are given up for it.
-FAST  := -ftree-vectorize -fvect-cost-model=dynamic -fno-trapping-math -fno-math-errno
+# Grove never looks at, are given up for it. Clang does not know the last option, nor need it.
+FAST  := -ftree-vectorize -fno-trapping-math -fno-math-errno \
+         $(shell $(CC) -fvect-cost-model=dynamic -E - </dev/null >/dev/null 2>&1 && echo -fvect-cost-model=dynamic)
 LINK   = $(CC) $(LDFLAGS) -Wl,--gc-sections
 
 SCENES := fire rain storm ocean fireflies night aurora snow lake clouds pond desert cave deep
