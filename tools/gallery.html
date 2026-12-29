@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grove preview gallery</title>
+<style>
+  :root { --ink: #c9c5b8; --dim: #85826f; --line: #26261f; --warm: #d7875f; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: var(--ink); font: 16px/1.5 "Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+  header, main, footer { width: min(1500px, 100%); margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px); }
+  header { padding-top: clamp(28px, 5vw, 56px); padding-bottom: 28px; }
+  h1 { font-size: 22px; font-weight: 400; margin: 0 0 6px; color: #ffd7af; }
+  p { margin: 0; max-width: 68ch; color: var(--dim); text-wrap: pretty; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 36px 28px; }
+  figure { margin: 0; min-width: 0; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .screen { display: block; width: 100%; border: 1px solid var(--line); background: #000; }
+  .screen:hover { border-color: #4a4a3c; }
+  :focus-visible { outline: 2px solid var(--warm); outline-offset: 3px; }
+  canvas { display: block; width: 100%; height: auto; transition: opacity .5s; }
+  canvas.fade { opacity: 0; }
+  figcaption { display: flex; flex-wrap: wrap; gap: 2px 16px; padding-top: 10px; }
+  figcaption b { font-weight: 400; color: var(--ink); }
+  figcaption span { color: var(--dim); }
+  footer { padding-top: 44px; padding-bottom: 56px; }
+  dialog { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: #000; color: var(--ink); }
+  dialog[open] { display: grid; grid-template-rows: 1fr auto; }
+  .stage { display: grid; place-items: center; min-height: 0; min-width: 0; padding: 16px; }
+  .stage canvas { width: auto; height: auto; max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 12px 20px 18px; border-top: 1px solid var(--line); }
+  .bar button { color: var(--dim); min-height: 32px; }
+  .bar button:hover, .bar button[aria-pressed=true] { color: #ffd7af; }
+  .bar .close { margin-left: auto; }
+  @media (prefers-reduced-motion: reduce) { canvas { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Grove</h1>
+  <p>Fourteen quiet animations for the terminal. Each clip is eight seconds of real output at 100 × 30 cells, replayed at the scene's own frame rate. The program itself does not loop. Select a scene to enlarge it or see it in other window sizes.</p>
+</header>
+<main class="grid" id="grid"></main>
+<footer><p>Recorded from the Grove renderer. This page is one file and loads nothing from the network.</p></footer>
+<dialog id="big" aria-label="Enlarged scene">
+  <div class="stage"><canvas id="bigc"></canvas></div>
+  <div class="bar" id="bar"></div>
+</dialog>
+<script id="data" type="text/plain">/*DATA*/</script>
+<script>
+/* Unpacks the recordings: see pack() in tools/gallery.c. */
+const SCENES = (text => {
+  const from = text.indexOf(' ') + 1, out = new Uint16Array(+text.slice(0, from)), a = 0x100, digits = 0x700;
+  let n = 0;
+  for (let i = from; n < out.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < a || c >= a + digits) { out[n++] = c; continue; }
+    const start = n - (text.charCodeAt(i + 1) - a) * digits - (text.charCodeAt(i + 2) - a), len = c - a + 8;
+    out.copyWithin(n, start, start + len); n += len; i += 2;
+  }
+  let all = '';
+  for (let i = 0; i < n; i += 8192) all += String.fromCharCode.apply(null, out.subarray(i, i + 8192));
+  return JSON.parse(all);
+})(document.getElementById('data').textContent);
+const FONT = '"Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace';
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const color = i => {
+  if (i < 232) { const l = [0, 95, 135, 175, 215, 255]; i -= 16; return `rgb(${l[i / 36 | 0]},${l[(i / 6 | 0) % 6]},${l[i % 6]})`; }
+  const v = 8 + (i - 232) * 10; return `rgb(${v},${v},${v})`;
+};
+/* The moon as it is now: moon_phase() of src/sky.c. 0 new, 0.5 full. It is the same all over the
+ * world at any moment, so the time zone does not matter. */
+const phase = (seconds => {
+  const r = Math.PI / 180, c = (seconds / 86400 + 2440587.5 - 2451545) / 36525, sin = Math.sin;
+  const d = 297.8501921 + 445267.1114034 * c, m = (357.5291092 + 35999.0502909 * c) * r, n = (134.9633964 + 477198.8675055 * c) * r;
+  const e = (d + 6.289 * sin(n) - 2.1 * sin(m) + 1.274 * sin(2 * d * r - n) + .658 * sin(2 * d * r) + .214 * sin(2 * n) + .11 * sin(d * r)) / 360;
+  return e - Math.floor(e);
+})(Date.now() / 1000);
+/* Scenes with a moon come in many recordings, evenly spaced over its cycle. */
+const today = c => c.phases[Math.round(phase * c.phases.length) % c.phases.length];
+class Player {
+  constructor(canvas, clip, cell) {
+    this.canvas = canvas; this.clip = clip; this.f = today(clip); this.n = 0; this.next = 0; this.on = false;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    this.ch = Math.round(cell * 2 * dpr); this.cw = Math.round(cell * dpr);
+    canvas.width = clip.w * this.cw; canvas.height = clip.h * this.ch;
+    this.c = canvas.getContext('2d');
+    this.c.textBaseline = 'middle'; this.c.textAlign = 'center';
+    this.c.font = `${Math.round(this.ch * .86)}px ${FONT}`;
+    this.reset(); this.step();
+  }
+  reset() {
+    this.c.fillStyle = '#000'; this.c.fillRect(0, 0, this.canvas.width, this.canvas.height); this.n = 0;
+  }
+  letter(at, g, fg) {
+    if (g === ' ') return;
+    const { c, cw, ch, clip } = this, x = at % clip.w * cw, y = (at / clip.w | 0) * ch, u = g.charCodeAt(0);
+    c.fillStyle = color(fg);
+    if (u >> 8 === 0x28) {
+      for (let b = 0; b < 8; b++) if (u >> b & 1) {
+        const col = b === 7 || (b > 2 && b < 6) ? 1 : 0, row = b > 5 ? 3 : b % 3;
+        c.beginPath(); c.arc(x + cw * (.29 + .42 * col), y + ch * (.256 + .182 * row), Math.max(.8, cw * .1), 0, 7); c.fill();
+      }
+    } else {
+      c.save(); c.beginPath(); c.rect(x, y, cw, ch); c.clip(); c.fillText(g, x + cw / 2, y + ch * .53); c.restore();
+    }
+  }
+  step() {
+    const f = this.f[this.n++], { c, cw, ch, clip } = this;
+    for (let i = 0; i < f.length; i += 3) {
+      let at = f[i];
+      const fg = f[i + 1], s = f[i + 2];
+      c.fillStyle = '#000'; c.fillRect(at % clip.w * cw, (at / clip.w | 0) * ch, s.length * cw, ch);
+      for (const g of s) this.letter(at++, g, fg);
+    }
+  }
+  tick(now) {
+    if (!this.on || still || this.f.length < 2 || now < this.next) return;
+    const gap = 1000 / this.clip.fps;
+    if (this.n < this.f.length) { this.step(); this.next = Math.max(this.next + gap, now - gap); }
+    else if (!this.wait) { this.canvas.classList.add('fade'); this.wait = true; this.next = now + 520; }
+    else { this.wait = false; this.reset(); this.step(); this.canvas.classList.remove('fade'); this.next = now + gap; }
+  }
+}
+const players = new Map(), grid = document.getElementById('grid');
+const seen = new IntersectionObserver(es => es.forEach(e => { players.get(e.target).on = e.isIntersecting; }));
+for (const s of SCENES) {
+  const fig = document.createElement('figure');
+  fig.innerHTML = `<button class="screen" aria-label="Enlarge ${s.name}"><canvas role="img" aria-label="${s.name}: ${s.about}"></canvas></button><figcaption><b>grove ${s.name}</b><span>${s.about}</span></figcaption>`;
+  grid.append(fig);
+  const cv = fig.querySelector('canvas');
+  players.set(cv, new Player(cv, s, 7));
+  seen.observe(cv);
+  fig.querySelector('button').onclick = () => open(s);
+}
+const big = document.getElementById('big'), bar = document.getElementById('bar');
+let bigPlayer = null;
+function show(s, k) {
+  const old = document.getElementById('bigc'), cv = old.cloneNode();
+  cv.className = ''; old.replaceWith(cv);
+  const clip = k ? s.stills[k - 1] : s;
+  const cell = Math.max(3, Math.min(14, (innerWidth - 32) / clip.w, (innerHeight - 110) / clip.h / 2));
+  bigPlayer = new Player(cv, clip, cell); bigPlayer.on = true;
+  cv.style.width = clip.w * cell + 'px';
+  [...bar.querySelectorAll('[aria-pressed]')].forEach((b, i) => b.setAttribute('aria-pressed', i === k));
+}
+function open(s) {
+  bar.replaceChildren();
+  ['100 × 30, moving', ...s.stills.map(c => `${c.w} × ${c.h}, still`)].forEach((t, k) => {
+    const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => show(s, k); bar.append(b);
+  });
+  const x = document.createElement('button'); x.className = 'close'; x.textContent = 'Close'; x.onclick = () => big.close(); bar.append(x);
+  big.showModal(); show(s, 0);
+}
+big.addEventListener('close', () => { bigPlayer = null; });
+const loop = now => {
+  if (bigPlayer) bigPlayer.tick(now); else for (const p of players.values()) p.tick(now);
+  requestAnimationFrame(loop);
+};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
