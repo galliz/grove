@@ -327,6 +327,15 @@ static bool minor_part(float dx, float dy) {
     return dy * 2.f > 1.15f * dx ? dy < 0.47f : dx < 0.47f;
 }
 
+/* Where a steep line changes column halfway down a row, it is split into ' above and , below. */
+int stem_glyph(float x0, float y0, float x1, float y1) {
+    float dx = x1 - x0, dy = y1 - y0, tall = fabsf(dy), slope = fabsf(dx) / fmaxf(tall, 1e-6f);
+    if (slope > 0.7f) return minor_part(dx, dy) ? ' ' : seg_glyph(x0, y0, x1, y1, 0);
+    if (tall < 0.3f) return ' ';
+    if (tall < 0.7f) return fminf(y0, y1) < 0.02f ? '\'' : fmaxf(y0, y1) > 0.98f ? ',' : '|';
+    return slope < 0.33f ? '|' : dx * dy < 0.f ? '/' : '\\';
+}
+
 /* ---------- pen ---------- */
 
 void pen_begin(Pen *p, Grove *g, int fg) { *p = (Pen){.g = g, .fg = fg}; }

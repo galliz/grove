@@ -15,16 +15,27 @@ typedef struct {
 
 /* Where a reed stands never changes, nor how its bend grows along it. */
 typedef struct {
-    float x, len;
+    float x, len, lean;
     uint32_t id;
     int steps, first; /* points along it; the first of them in Bank.arch */
     uint8_t fg;
     bool head;
 } Reed;
 
+/* A reed is drawn at a few moments around now before any of it is shown. What only some of them reach
+ * is dimmer, so a stroke that changes column fades across instead of jumping. */
+#define MOMENTS 5
+#define SPAN 0.26 /* seconds between the first and the last; much longer looks like grey outlines */
+typedef struct {
+    uint8_t ch[3], fg[3], n[3]; /* the glyphs drawn in this cell, and how often */
+    uint8_t all, last;          /* the number of moments that reach it, and the last of them */
+    int next;                   /* the cell inked before this one, or -1 */
+} Ink;
+
 typedef struct {
     int back, all; /* reeds behind the lights, and with those in front of them */
     float *arch;
+    Ink *ink; /* one for each cell, blank between two reeds */
     Reed reed[];
 } Bank;
 
@@ -52,29 +63,38 @@ static void layout(Grove *g) {
         float x = ((float)i + rnd(id, 5)) / (float)back * w;
         float clump = 0.55f + 0.45f * noise1(x * 0.07, g->seed + 30u);
         if (rnd(id, 6) > 0.35f + 0.6f * clump) continue;
-        b->reed[n++] = (Reed){.x = x, .len = h * rndr(id, 7, 0.20f, 0.34f) * (0.7f + 0.5f * clump), .id = id, .fg = 238, .head = rnd(id, 8) < 0.25f};
+        b->reed[n++] = (Reed){.x = x, .len = h * rndr(id, 7, 0.20f, 0.34f) * (0.7f + 0.5f * clump), .lean = rndr(id, 1, -0.62f, 0.62f), .id = id, .fg = 238, .head = rnd(id, 8) < 0.25f};
     }
     b->back = n;
+    int sides = imax(1, (int)((float)front * 0.14f + 0.5f)); /* tall reeds stand only there, at least one on each */
     for (int i = 0; i < front; i++) {
         uint32_t id = g->seed + 3000u + (uint32_t)i;
         float x = ((float)i + rnd(id, 5)) / (float)front * w;
         float edge = fabsf(x / w - 0.47f) * 2.f; /* open water in the middle */
         float clump = 0.35f + 0.65f * noise1(x * 0.055, g->seed + 31u) + edge * 0.7f;
-        if (clump < 0.25f || rnd(id, 6) > clump + 0.25f) continue;
+        int in = imin(i, front - 1 - i), one = (int)(rnd(g->seed + 32u, i * 2 < front) * (float)sides);
+        bool tall = in == one || (in < sides && rnd(id, 11) < 0.4f);
+        if (!tall && (clump < 0.25f || rnd(id, 6) > clump + 0.25f)) continue;
         float len = h * rndr(id, 7, 0.38f, 0.78f) * clampf(clump, 0.5f, 1.0f), most = h * rndr(id, 10, 0.40f, 0.49f); /* below the treetops */
-        b->reed[n++] = (Reed){.x = x, .len = fminf(len, most), .id = id, .fg = rnd(id, 9) < 0.5f ? 65 : 64, .head = rnd(id, 8) < 0.38f};
+        float lean = rndr(id, 1, -0.62f, 0.62f);
+        if (tall) {
+            len = most = h * rndr(id, 10, 0.58f, 0.72f), lean *= 0.45f;
+            if (x + lean * len < 1.f || x + lean * len > w - 1.f) lean = -lean; /* its tip rests in view */
+        }
+        b->reed[n++] = (Reed){.x = x, .len = fminf(len, most), .lean = lean, .id = id, .fg = rnd(id, 9) < 0.5f ? 65 : 64, .head = rnd(id, 8) < 0.38f};
     }
     b->all = n;
-    for (int i = 0; i < n; i++) b->reed[i].steps = (int)(b->reed[i].len * 4.f), b->reed[i].first = points, points += b->reed[i].steps + 1;
-    /* now that the length is known, the same again with room for the points behind it */
+    for (int i = 0; i < n; i++) b->reed[i].steps = (int)(b->reed[i].len * 2.f) + 1, b->reed[i].first = points, points += b->reed[i].steps + 1;
+    /* now that the length is known, the same again with room for the points and the ink behind it */
     size_t reeds = sizeof *b + sizeof(Reed) * (size_t)n;
     Bank *copy = malloc(reeds);
     if (!copy) abort();
     memcpy(copy, b, reeds);
-    b = grove_mem(g, reeds + sizeof(float) * (size_t)points);
+    b = grove_mem(g, reeds + sizeof(float) * (size_t)points + sizeof(Ink) * (size_t)g->w * (size_t)g->h);
     memcpy(b, copy, reeds);
     free(copy);
     b->arch = (float *)(void *)((char *)b + reeds);
+    b->ink = (Ink *)(void *)(b->arch + points);
     for (int i = 0; i < n; i++)
         for (int s = 0; s <= b->reed[i].steps; s++) b->arch[b->reed[i].first + s] = powf((float)s / (float)b->reed[i].steps, 1.8f);
 }
@@ -121,9 +141,10 @@ static void light(Grove *g, float x, float y, float b) {
     }
 }
 
-/* Its image in the water: the same light upside down, short, far dimmer and nearly still. */
+/* Its image in the water: the same light upside down, short, far dimmer and nearly still. Only the
+ * middle of a bright one has a colour, and that is the darkest yellow there is. */
 static void mirror(Grove *g, const Fly *f) {
-    static const uint8_t ramp[] = {235, 236, 236, 58, 58, 58, 100};
+    static const uint8_t ramp[] = {235, 235, 236, 237, 58, 58};
     float shore = (float)g->h * SHORE, below = 2.f * f->under - f->y;
     if (f->y > f->under || g->h < 14) return;
     int reach = 1 + (int)((below - shore) * 0.11f);
@@ -135,52 +156,161 @@ static void mirror(Grove *g, const Fly *f) {
         for (int x = (int)floorf(mid - wide + 0.5f); x < (int)floorf(mid + wide + 0.5f); x++) {
             Cell *c = cell_at(g, x, r);
             float v = light * (1.f - 0.5f * fabsf((float)x + 0.5f - mid) / wide);
-            if (c && c->ch == ' ' && v > 0.14f) *c = (Cell){(uint16_t)(k & 1 ? '-' : '~'), ramp[imin(6, (int)(v * 7.f))], 0};
+            if (c && c->ch == ' ' && v > 0.14f) *c = (Cell){(uint16_t)(k & 1 ? '-' : '~'), ramp[imin(5, (int)(v * 7.f))], 0};
         }
     }
 }
 
-/* A reed bends more towards its tip; gusts travel across the bank. */
-static void reed(Grove *g, const Reed *r, const float *arch, const Fly *fly, int flies) {
-    float x = r->x, len = r->len;
-    int fg = r->fg, n = 0;
-    uint32_t id = r->id;
-    double t = g->t;
-    float gust = noise1(t * 0.115 - x * 0.028, g->seed + 20u) + 0.30f * noise1(t * 0.29 - x * 0.06, g->seed + 21u);
-    float lean = rndr(id, 1, -0.62f, 0.62f) * len, bend = gust * len * 0.42f;
-    float foot = (float)g->h + 0.4f;
+/* The line of a reed. Unlike a pen it finds the exact points at which it goes from cell to cell. */
+typedef struct {
+    Grove *g;
+    Ink *ink;
+    int chain;  /* the cell inked last */
+    int moment; /* counted from 1 */
+    int fg, cx, cy;
+    float sx, sy, px, py; /* where it entered this cell, last point */
+    bool down, hidden;    /* hidden: as long as it is in its first cell */
+} Brush;
+
+static void mark(Brush *b, int x, int y, int ch, int fg) {
+    int w = b->g->w;
+    if (x < 0 || y < 0 || x >= w || y >= b->g->h) return;
+    Ink *k = &b->ink[y * w + x];
+    if (!k->all) k->next = b->chain, b->chain = y * w + x;
+    for (int i = 0; i < 3; i++)
+        if (!k->n[i] || k->ch[i] == ch) {
+            k->ch[i] = (uint8_t)ch, k->fg[i] = (uint8_t)fg, k->n[i]++;
+            break;
+        }
+    if (k->last != b->moment) k->last = (uint8_t)b->moment, k->all++;
+}
+
+static void brush_emit(Brush *b, float x, float y, bool tip) {
+    float x0 = b->sx - (float)b->cx, y0 = b->sy - (float)b->cy, x1 = x - (float)b->cx, y1 = y - (float)b->cy;
+    if (b->hidden) {
+        b->hidden = false;
+        return;
+    }
+    if (tip) { /* fills its cell, or is a short stroke, or nothing */
+        float dx = x1 - x0, dy = y1 - y0;
+        bool steep = fabsf(dy) * 2.f > fabsf(dx);
+        float part = steep ? fabsf(dy) : fabsf(dx);
+        if (part < 0.60f) {
+            if (steep && part >= 0.28f) mark(b, b->cx, b->cy, dy < 0.f ? ',' : '\'', b->fg);
+            return;
+        }
+        float k = steep ? ((dy < 0.f ? 0.f : 1.f) - y0) / dy : ((dx < 0.f ? 0.f : 1.f) - x0) / dx;
+        x1 = clampf(x0 + dx * k, 0.f, 1.f), y1 = clampf(y0 + dy * k, 0.f, 1.f);
+    }
+    int ch = stem_glyph(x0, y0, x1, y1);
+    if (ch != ' ') mark(b, b->cx, b->cy, ch, b->fg);
+}
+
+static void brush_to(Brush *b, float x, float y) {
+    if (!b->down) {
+        b->down = true, b->sx = b->px = x, b->sy = b->py = y, b->cx = floor_int(x), b->cy = floor_int(y);
+        return;
+    }
+    while (floor_int(x) != b->cx || floor_int(y) != b->cy) {
+        float dx = x - b->px, dy = y - b->py;
+        float to_x = dx > 0.f ? ((float)b->cx + 1.f - b->px) / dx : dx < 0.f ? ((float)b->cx - b->px) / dx : 9.f;
+        float to_y = dy > 0.f ? ((float)b->cy + 1.f - b->py) / dy : dy < 0.f ? ((float)b->cy - b->py) / dy : 9.f;
+        float k = fmaxf(0.f, fminf(to_x, to_y));
+        if (k >= 1.f) break;
+        float ex = b->px + dx * k, ey = b->py + dy * k;
+        brush_emit(b, ex, ey, false);
+        if (to_x <= to_y) b->cx += dx > 0.f ? 1 : -1;
+        else b->cy += dy > 0.f ? 1 : -1;
+        b->sx = b->px = ex, b->sy = b->py = ey;
+    }
+    b->px = x, b->py = y;
+}
+
+static void brush_end(Brush *b) {
+    if (b->down) brush_emit(b, b->px, b->py, true);
+    b->down = false;
+}
+
+static int faded(int fg, int moments) { /* the colour of what only one or two moments reach */
+    static const uint8_t ramp[][3] = {{65, 237, 240}, {64, 236, 239}, {107, 239, 242}, {150, 240, 65}, {238, 235, 236}, {137, 238, 240}, {94, 236, 238}, {180, 240, 243}};
+    for (size_t i = 0; i < sizeof ramp / sizeof *ramp; i++)
+        if (moments < 3 && ramp[i][0] == fg) return ramp[i][moments];
+    return fg;
+}
+
+#define EVERY 24.0 /* seconds from one gust to the next, on average */
+#define RISE 3.2f  /* it takes a reed so long to bend, */
+#define LASTS 9.8f /* and so long until it is at rest again */
+
+/* How far the wind bends a reed, in parts of its length. A gust crosses the bank at an even pace, so the
+ * reeds bend one after the other. Between two gusts they stand exactly still. */
+static float wind(const Grove *g, const Reed *r, double t) {
+    bool right = rnd(g->seed, 40) < 0.5f; /* where it blows to */
+    double s = t - (double)((right ? r->x : (float)g->w - r->x) / 22.f + 0.6f * rnd(r->id, 12)), k = floor(s / EVERY);
+    uint32_t gust = g->seed + 33u + (uint32_t)(int64_t)k * 7u;
+    float u = (float)(s - k * EVERY) - rnd(gust, 1) * ((float)EVERY - LASTS);
+    if (u <= 0.f || u >= LASTS) return 0.f;
+    float push = rndr(gust, 2, 0.12f, 0.23f) * rndr(r->id, 13, 0.85f, 1.15f) * (right ? 1.f : -1.f);
+    if (u < RISE) return push * smooth(0.f, RISE, u);
+    u -= RISE; /* a spring that hardly swings past its place */
+    return push * expf(-0.9f * u) * (cosf(1.25f * u) + 0.72f * sinf(1.25f * u));
+}
+
+/* A reed bends more towards its tip. */
+static void reed(Grove *g, const Bank *bank, const Reed *r, const Fly *fly, int flies) {
+    const float *arch = bank->arch + r->first;
+    float x = r->x, len = r->len, lean = r->lean * len, foot = (float)g->h + 0.4f, around = 0.f;
+    float dir = rnd(r->id, 2) < 0.5f ? -1.f : 1.f;
+    int brown = r->fg == 238 ? 94 : 137;
+    Brush b = {.g = g, .ink = bank->ink, .chain = -1, .fg = r->fg};
+    float blow[MOMENTS];
+    int moments = 1; /* at rest one is enough, they are all the same */
+    for (int m = 0; m < MOMENTS; m++) {
+        blow[m] = wind(g, r, g->t + SPAN * ((double)m / (MOMENTS - 1) - 0.5));
+        if (blow[m] != blow[0]) moments = MOMENTS;
+    }
+    for (b.moment = 1; b.moment <= moments; b.moment++) {
+        float bend = blow[b.moment - 1] * len, aside = lean + bend, sag = fabsf(aside) * 0.16f, px = x, py = foot;
+        around = fmaxf(around, fabsf(aside) + (0.62f * len + 0.25f * fabsf(bend)) + 8.f);
+        for (int s = 0; s <= r->steps; s++) {
+            float u = (float)s / (float)r->steps;
+            px = x + aside * arch[s], py = foot - len * u + sag * u * u * u;
+            brush_to(&b, px, py);
+        }
+        brush_end(&b);
+        if (r->head) {
+            int hy = floor_int(py);
+            mark(&b, floor_int(px), hy, '#', brown);
+            if (len > 8.f) mark(&b, floor_int(px - aside * 1.8f / len), hy + 1, '#', brown);
+            mark(&b, floor_int(px + aside * 0.8f / len), hy - 1, '\'', brown);
+        } else if (len > 6.f) { /* a blade folding away, from beside the stalk */
+            float bx = x + aside * powf(0.45f, 1.8f), by = foot - len * 0.45f;
+            b.hidden = true;
+            for (int s = 0; s <= 12; s++) {
+                float k = (float)s / 12.f;
+                brush_to(&b, bx + dir * len * 0.62f * k + bend * 0.25f * k, by - len * 0.30f * k * (1.7f - 1.35f * k));
+            }
+            brush_end(&b);
+            b.hidden = false;
+        }
+    }
+
     Fly f[MAX_FLIES]; /* those that are close enough to shine on it */
-    float around = fabsf(lean + bend) + (0.62f * len + 0.25f * fabsf(bend)) + 8.f;
+    int n = 0;
     for (int i = 0; i < flies; i++)
         if (fabsf(fly[i].x - x) < around) f[n++] = fly[i];
-    Pen p;
-    pen_begin(&p, g, fg);
-    int steps = r->steps;
-    float px = x, py = foot, sag = fabsf(lean + bend) * 0.16f;
-    for (int s = 0; s <= steps; s++) {
-        float u = (float)s / (float)steps;
-        px = x + (lean + bend) * arch[s];
-        py = foot - len * u + sag * u * u * u;
-        if ((s & 3) == 0) p.fg = lit(fg, f, n, px, py);
-        pen_to(&p, px, py);
-    }
-    pen_end(&p);
-    if (r->head) {
-        int hx = (int)px, hy = (int)py, c = lit(fg == 238 ? 94 : 137, f, n, px, py) == 150 ? 180 : fg == 238 ? 94 : 137;
-        put(g, hx, hy, '#', c);
-        if (len > 8.f) put(g, (int)(px - (lean + bend) * 1.8f / len), hy + 1, '#', c);
-        put(g, (int)(px + (lean + bend) * 0.8f / len), hy - 1, '\'', c);
-    } else if (len > 6.f) { /* a blade folding away */
-        float u = 0.45f, dir = rnd(id, 2) < 0.5f ? -1.f : 1.f;
-        float bx = x + (lean + bend) * powf(u, 1.8f), by = foot - len * u;
-        pen_begin(&p, g, fg);
-        for (int s = 1; s <= 12; s++) {
-            float k = (float)s / 12.f;
-            float lx = bx + dir * len * 0.62f * k + bend * 0.25f * k, ly = by - len * 0.30f * k * (1.7f - 1.35f * k);
-            if (s == 1) p.fg = lit(fg, f, n, lx, ly);
-            pen_to(&p, lx, ly);
-        }
-        pen_end(&p);
+    for (int at = b.chain, next; at >= 0; at = next) {
+        Ink *k = &b.ink[at];
+        int cx = at % g->w, cy = at / g->w, best = 0, all = k->all;
+        for (int i = 1; i < 3; i++) /* the glyph of most moments, but a head keeps its shape */
+            if (k->ch[i] == '#' ? k->n[i] * 2 >= all : k->ch[best] != '#' && k->n[i] > k->n[best]) best = i;
+        int ch = k->ch[best], fg = k->fg[best], c = lit(fg, f, n, (float)cx + 0.5f, (float)cy + 0.5f);
+        if (fg == brown) c = c == 150 ? 180 : brown;
+        if (moments == 1) all = MOMENTS;
+        /* what is only passing by leaves alone what stands there already */
+        if ((fg != brown || all >= (ch == '#' ? 2 : 3)) && (all >= 4 || cell_at(g, cx, cy)->ch == ' ')) put(g, cx, cy, ch, faded(c, all));
+        next = k->next;
+        *k = (Ink){0};
     }
 }
 
@@ -216,10 +346,10 @@ static void draw(Grove *g) {
     }
 
     const Bank *b = g->mem;
-    for (int i = 0; i < b->back; i++) reed(g, &b->reed[i], b->arch + b->reed[i].first, shining, some);
+    for (int i = 0; i < b->back; i++) reed(g, b, &b->reed[i], shining, some);
     for (int i = 0; i < n; i += 2) /* half the lights pass behind the front reeds */
         if (fly[i].glow > 0.10f) light(g, fly[i].x, fly[i].y, fminf(fly[i].glow, 0.54f));
-    for (int i = b->back; i < b->all; i++) reed(g, &b->reed[i], b->arch + b->reed[i].first, shining, some);
+    for (int i = b->back; i < b->all; i++) reed(g, b, &b->reed[i], shining, some);
     for (int i = 0; i < n; i++) {
         float glow = fly[i].glow;
         if (glow > 0.10f && ((i & 1) || glow >= 0.55f)) light(g, fly[i].x, fly[i].y, glow);

@@ -552,36 +552,85 @@ static void life_tests(void) {
     }
     CHECK(!vivid && blue > 4800 * 20 && grey > 4800 * 10, "in deep %d cells are grey, %d dark blue and %d a brighter blue", grey / 4800, blue / 4800, vivid);
 
-    /* reeds stay below the tops of the trees behind them */
+    /* reeds stay below the tops of the trees behind them, except for a few tall ones at both sides */
     static const int sizes[][2] = {{100, 30}, {120, 30}, {80, 24}, {200, 60}};
     for (uint32_t k = 0; k < 40; k++) {
         const int w = sizes[k % 4][0], h = sizes[k % 4][1];
         grove_open(&g, find("fireflies"), w, h, k * 7u + 1u, 1.f);
+        int top[2] = {h, h};
         for (int f = 0; f < 20; f++) {
             int high = 0;
             grove_frame(&g, 7.0);
-            for (int x = 0; x < w; x++)
-                for (int y = 0; y < h && g.back[y * w + x].z != GROUND; y++) {
+            for (int x = 0; x < w; x++) {
+                bool above = true, middle = x * 20 >= w * 7 && x * 20 < w * 13;
+                for (int y = 0; y < h; y++) {
                     int c = g.cur[y * w + x].fg; /* some stars have the colour of the heads, 137 */
-                    high += c == 64 || c == 65 || c == 94 || c == 107 || c == 150 || c == 180 || g.cur[y * w + x].ch == '#';
+                    bool stalk = c == 64 || c == 65 || c == 107 || c == 150;
+                    above &= g.back[y * w + x].z != GROUND;
+                    high += middle && above && (stalk || c == 94 || c == 180 || g.cur[y * w + x].ch == '#');
+                    if (stalk && !middle) top[x * 2 > w] = imin(top[x * 2 > w], y);
                 }
+            }
             CHECK(!high, "fireflies seed %u at %dx%d: %d cells of reeds above the trees", k * 7u + 1u, w, h, high);
         }
+        CHECK(top[0] * 2 < h && top[1] * 2 < h, "fireflies seed %u at %dx%d: no tall reed at one side (rows %d and %d)", k * 7u + 1u, w, h, top[0], top[1]);
         grove_close(&g);
     }
 
-    /* lights are mirrored in the water, never in the sky */
-    int mirrored = 0;
+    /* a stroke of a reed fades across to the next column, it rarely appears or vanishes at once */
+    static Cell was[3000];
+    int sudden = 0, faint = 0;
+    for (uint32_t seed = 1; seed <= 6; seed++) {
+        grove_open(&g, find("fireflies"), 100, 30, seed, 1.f);
+        grove_frame(&g, 9.0);
+        for (int f = 0; f < 400; f++) {
+            memcpy(was, g.cur, sizeof was);
+            grove_frame(&g, 1.0 / 18);
+            for (int i = 1600; i < 3000; i++) {
+                bool full = (g.cur[i].fg == 64 || g.cur[i].fg == 65) && g.cur[i].ch != ' ', before = (was[i].fg == 64 || was[i].fg == 65) && was[i].ch != ' ';
+                sudden += (full && was[i].ch == ' ') || (before && g.cur[i].ch == ' ');
+                faint += (full && was[i].ch == g.cur[i].ch && !before) || (before && was[i].ch == g.cur[i].ch && !full);
+            }
+        }
+        grove_close(&g);
+    }
+    CHECK(faint > sudden * 20, "strokes of reeds came or went at once %d times, faded %d times", sudden, faint);
+
+    /* the reeds move in gusts and stand still in between; a light may pass in front of them */
+    for (uint32_t seed = 1; seed <= 8; seed++) {
+        int moving = 0, rest = 0, longest = 0, came = 0, least = 3000;
+        grove_open(&g, find("fireflies"), 100, 30, seed, 1.f);
+        for (int s = 0; s < 480; s++) {
+            int n = 0;
+            memcpy(was, g.cur, sizeof was);
+            grove_frame(&g, 1.0);
+            for (int i = 1600; i < 3000; i++) {
+                const int now = g.cur[i].ch, then = was[i].ch;
+                n += now != then && strchr("|/\\ ", now < 0x80 ? now : 1) && strchr("|/\\ ", then < 0x80 ? then : 1);
+            }
+            if (n > 6 && rest > 2) came++;
+            rest = n > 6 ? 0 : rest + 1;
+            moving += n > 6, longest = imax(longest, rest), least = imin(least, n);
+        }
+        CHECK(moving > 480 / 4 && moving < 480 * 6 / 10 && came >= 12 && longest < 45 && !least, "fireflies seed %u: %d gusts in 8 minutes, reeds move for %d s, stand still for up to %d s", seed, came, moving, longest);
+        grove_close(&g);
+    }
+
+    /* lights are mirrored in the water, never in the sky, and mostly in dark grey */
+    int mirrored = 0, dark = 0, yellow = 0;
     for (uint32_t seed = 1; seed <= 6; seed++) {
         grove_open(&g, find("fireflies"), 100, 30, seed, 1.f);
         for (int f = 0; f < 200; f++) {
             grove_frame(&g, 1.3);
             CHECK(!inked(&g, "~", 0, 15), "fireflies seed %u: a reflection above the shore", seed);
             mirrored += inked(&g, "~", 16, 30) > 0;
+            for (int i = 1600; i < 3000; i++)
+                if (g.cur[i].ch == '~') dark += g.cur[i].fg >= 235 && g.cur[i].fg <= 237, yellow += g.cur[i].fg == 58;
         }
         grove_close(&g);
     }
     CHECK(mirrored > 6 * 200 * 9 / 10, "reflections in only %d of 1200 frames", mirrored);
+    CHECK(yellow > dark / 20 && yellow < dark / 4, "reflections have %d dark grey cells and %d yellow ones", dark, yellow);
 }
 
 /* Every beat of a jellyfish throws the particles under it down. Nothing ever jumps. */
@@ -1267,6 +1316,11 @@ static void core_tests(void) {
     CHECK(seg_glyph(.5f, 0, .5f, 1, 0) == '|', "vertical");
     CHECK(seg_glyph(.5f, 0, .5f, 1, -1) == '(' && seg_glyph(.5f, 0, .5f, 1, 1) == ')', "bulging verticals");
     CHECK(seg_glyph(0, .95f, 1, .6f, 0) == ',' && seg_glyph(0, .4f, 1, .05f, 0) == G_ACUTE, "gentle rise");
+    /* upright curves: rounded where they change column, slanted early */
+    CHECK(stem_glyph(.5f, 1, .4f, 0) == '|' && stem_glyph(.2f, 1, .7f, 0) == '/' && stem_glyph(.8f, 1, .3f, 0) == '\\', "stem in one column");
+    CHECK(stem_glyph(1, .5f, .9f, 0) == '\'' && stem_glyph(.1f, 1, 0, .5f) == ',' && stem_glyph(0, .5f, .1f, 1) == ',', "stem between two columns");
+    CHECK(stem_glyph(1, .2f, .95f, 0) == ' ' && stem_glyph(0, .9f, .02f, 1) == ' ', "stem touching a corner");
+    CHECK(stem_glyph(0, .5f, 1, .5f) == '-' && stem_glyph(.9f, .5f, 1, .5f) == ' ', "stem lying flat");
 
     /* every fallback is printable ASCII, and only blank maps to blank */
     for (int ch = 0x20; ch < 0x2900; ch++) {

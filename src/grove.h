@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GROVE_VERSION "1.14.0"
+#define GROVE_VERSION "1.15.0"
 #define GROVE_MAX_W 1000
 #define GROVE_MAX_H 400
 #define TAU 6.2831853f
@@ -181,6 +181,9 @@ void stamp_size(const char *art, int *w, int *h);
 
 /* Best glyph for a line fragment crossing a cell; coordinates are 0..1 in-cell. */
 int seg_glyph(float x0, float y0, float x1, float y1, int bulge);
+/* The same for a slender upright curve, rounder where it changes column; ' ' for a part too short to draw.
+ * Needs the exact points at which the line enters and leaves the cell. */
+int stem_glyph(float x0, float y0, float x1, float y1);
 
 /* Pen: draws an arbitrary curve, one glyph per cell, chosen by slope and height. */
 typedef struct {

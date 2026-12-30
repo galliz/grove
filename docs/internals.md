@@ -93,7 +93,10 @@ The figures follow the processor's clock. This machine sometimes throttles itsel
 nominal clock, and everything then takes two to three times as long.
 
 The launcher takes no measurable processor time while it waits, and sends nothing to the terminal.
-Of the scenes, only `desert`, `deep` and `fireflies` have changed since 1.10.0, and none became heavier.
+Of the scenes, only `desert`, `deep` and `fireflies` have changed since 1.10.0. The first two did not
+become heavier. `fireflies` did in 1.15.0: a moving reed is drawn at five moments, so that it fades from
+column to column. As the reeds only move in gusts, the scene stays lighter than `fire`: in one run of
+50 seconds it took 0.24% of one core at 100 × 30 and 0.55% at 200 × 60, and `fire` 0.29% and 0.66%.
 
 **The terminal** does its own work to draw the result, and more of it than grove. For Windows Terminal
 1.25 in a window of 100 × 30, from process cycle counts and Windows GPU counters:
@@ -115,6 +118,7 @@ Of the scenes, only `desert`, `deep` and `fireflies` have changed since 1.10.0, 
 | cave | 16 | 1.1% | 1.8% |
 | deep | 14 | 1.2% | 1.5% |
 
+The figures for fireflies were taken before its reeds changed in 1.15.0.
 Each figure is the mean of two samples of about two seconds, all from one run. Other runs on the same
 day gave a third less processor time for the same scenes, so compare scenes with each other rather than
 with another machine.
