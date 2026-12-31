@@ -73,7 +73,9 @@ static Plan plan(int w, int h) {
     return p;
 }
 
-static bool in_view(const Plan *p, int k) { return !p->names || (k / p->cols >= p->from && k / p->cols < p->from + p->rows); }
+Place launcher_place = IN_TERMINAL;
+static bool missing(int k) { return k == SETTINGS && launcher_place != IN_TERMINAL; } /* its place stays empty */
+static bool in_view(const Plan *p, int k) { return !missing(k) && (!p->names || (k / p->cols >= p->from && k / p->cols < p->from + p->rows)); }
 
 static int tile_at(const Plan *p, int x, int y) {
     for (int k = 0; k < TILES; k++) {
@@ -246,7 +248,9 @@ static void draw(Grove *g) {
         if ((int)strlen(about(t)) <= g->w) centred(g, 0, g->w, g->h - 2, about(t), NAME);
     }
     const char *const does[] = {"arrows", "choose", "enter", page.at == SETTINGS ? "open" : "play", "esc", "back", "q", "quit"};
-    keys(g, does, 4);
+    static const char *const touch[] = {"tap", "play", "tap again", "back"};
+    if (launcher_place == ON_TOUCHSCREEN) keys(g, touch, 2);
+    else keys(g, does, launcher_place == IN_BROWSER ? 3 : 4);
 }
 
 const Scene launcher = {.name = "launcher", .about = "", .fps = 1, .draw = draw};
@@ -259,15 +263,15 @@ int launcher_setting(void) { return page.row; }
 Choice launcher_key(int w, int h, Key k) {
     if (page.settings) return settings_key(w, h, k);
     Plan p = plan(w, h);
-    int at = page.at, under;
+    int at = page.at, step = 0, under;
     switch (k.code) {
     case KEY_BACK: return QUIT;
-    case KEY_RIGHT: at++; break;
-    case KEY_LEFT: at--; break;
-    case KEY_DOWN: at += p.cols; break;
-    case KEY_UP: at -= p.cols; break;
+    case KEY_RIGHT: step = 1; break;
+    case KEY_LEFT: step = -1; break;
+    case KEY_DOWN: step = p.cols; break;
+    case KEY_UP: step = -p.cols; break;
     case KEY_HOME: at = 0; break;
-    case KEY_END: at = TILES - 1; break;
+    case KEY_END: at = 0, step = -1; break;
     case KEY_POINT:
     case KEY_CLICK:
         if ((under = tile_at(&p, k.x, k.y)) < 0) return STAY;
@@ -275,9 +279,10 @@ Choice launcher_key(int w, int h, Key k) {
         break;
     default: /* a first letter; again for the next one that has it */
         for (int i = TILES - 1; i > 0; i--)
-            if (tiles[(page.at + i) % TILES].name[0] == k.code) at = page.at + i;
+            if (tiles[(page.at + i) % TILES].name[0] == k.code && !missing((page.at + i) % TILES)) at = page.at + i;
     }
-    page.at = (at + TILES) % TILES;
+    page.at = (at + step + TILES) % TILES;
+    if (missing(page.at)) page.at = (page.at + step + TILES) % TILES; /* only a step leads there, the next one away */
     if (k.code != KEY_ENTER && k.code != KEY_CLICK) return STAY;
     if (page.at != SETTINGS) return PLAY;
     page.settings = true;

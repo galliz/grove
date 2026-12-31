@@ -19,3 +19,32 @@ jobs:
       - run: ${{ matrix.cc }} --version
       - run: make -j4 CC=${{ matrix.cc }} everything
       - run: make -j4 -k CC=${{ matrix.cc }} test
+
+  # The web page. It is built for every change and goes online from main, once all tests have passed.
+  page:
+    name: web page
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m venv zig && zig/bin/pip install ziglang==0.17.1
+      - run: make web ZIG="zig/bin/python -m ziglang"
+      - run: mkdir site && cp bin/grove.html site/index.html && cp web/font-licence.txt site/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, page]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

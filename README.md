@@ -11,7 +11,7 @@
 [![Tests](https://github.com/galliz/grove/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/galliz/grove/actions/workflows/tests.yml)
 [![Licence](https://img.shields.io/badge/licence-MIT-3d6b8c?labelColor=161b22)](LICENSE)
 
-[Get it](#get-it) · [Use it](#use-it) · [How it works](docs/internals.md)
+[**Try it in your browser**](https://galliz.github.io/grove/) · [Get it](#get-it) · [Use it](#use-it) · [How it works](docs/internals.md)
 
 <table>
   <tr>
@@ -94,4 +94,5 @@ The names are `fire`, `rain`, `storm`, `ocean`, `fireflies`, `night`, `aurora`, 
 
 - `gallery/index.html` shows every scene in a browser, offline.
 - [How grove works](docs/internals.md): the code, adding a scene, measurements.
-- Licence: [MIT](LICENSE).
+- Licence: [MIT](LICENSE). The web page contains a part of the font Cascadia Mono, under the
+  [SIL Open Font License](web/font-licence.txt).

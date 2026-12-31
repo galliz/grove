@@ -7,6 +7,10 @@
 /* Drawn like a scene, but it only changes when a key is pressed. */
 extern const Scene launcher;
 
+/* A web page has no settings and nothing to quit. */
+typedef enum { IN_TERMINAL, IN_BROWSER, ON_TOUCHSCREEN } Place;
+extern Place launcher_place;
+
 /* A letter is its own code, except q, which is KEY_BACK like Esc. */
 enum { KEY_LEFT = 256, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_HOME, KEY_END, KEY_ENTER, KEY_BACK, KEY_POINT, KEY_CLICK };
 typedef struct {

@@ -4,6 +4,7 @@
 #   make test       unit and terminal tests         (use -j to run them in parallel)
 #   make gallery    offline preview page            (gallery/index.html)
 #   make measure    CPU and memory per scene, in a real pseudo-terminal
+#   make web        grove as a web page             (bin/grove.html), needs Zig: make web ZIG=path/to/zig
 
 CC      ?= cc
 CFLAGS  ?= -O2
@@ -24,7 +25,7 @@ ART    := $(SCENES:%=$(BUILD)/scenes/%.o)
 ALL    := $(LIB) $(ART) $(BUILD)/registry.o
 TTY    := lifecycle resize suspend signals hangup keys launcher settings options pipe
 
-.PHONY: all scenes everything test gallery measure install clean $(SCENES:%=test-%) $(TTY:%=tty-%) test-core
+.PHONY: all scenes everything test gallery measure web install clean $(SCENES:%=test-%) $(TTY:%=tty-%) test-core
 all: bin/grove
 scenes: $(SCENES:%=bin/grove-%)
 everything: all scenes gallery
@@ -74,6 +75,16 @@ gallery: $(BUILD)/gallery tools/gallery.html
 measure: $(BUILD)/measure bin/grove
 	$< bin/grove
 
+# The launcher and the scenes for a browser, in one file that loads nothing else.
+ZIG ?= zig
+WEB := web/web.c $(addprefix src/,core.c scenery.c sky.c glass.c launcher.c registry.c) $(SCENES:%=src/scenes/%.c)
+web: bin/grove.html
+bin/grove.html: $(WEB) web/page.html web/font.ttf src/grove.h src/launcher.h src/settings.h src/shapes.inc src/tiles.inc
+	@mkdir -p bin $(BUILD)
+	$(ZIG) cc -target wasm32-wasi -mexec-model=reactor $(STD) -O2 -msimd128 -s $(WEB) -o $(BUILD)/grove.wasm
+	base64 $(BUILD)/grove.wasm > $(BUILD)/wasm.b64
+	{ printf 'data:font/ttf;base64,'; base64 web/font.ttf | tr -d '\n'; echo; } > $(BUILD)/font.b64
+	sed -e '/^@WASM@$$/{r $(BUILD)/wasm.b64' -e 'd;}' -e '/^@FONT@$$/{r $(BUILD)/font.b64' -e 'd;}' web/page.html > $@
 
 install: bin/grove
 	install -Dm755 bin/grove $(PREFIX)/bin/grove

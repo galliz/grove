@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grove</title>
+<meta name="description" content="Quiet nature animations, drawn with text characters. The web version of a program for the terminal.">
+<link rel="icon" href="data:,">
+<style>
+  /* Cascadia Mono, only the characters grove draws: Copyright (c) 2019 - Present, Microsoft Corporation, SIL Open
+   * Font License 1.1, https://openfontlicense.org. Made by tools/font.py; see web/font-licence.txt. */
+  @font-face { font-family: grove; src: url(
+@FONT@
+  ); }
+  html { background: #000; }
+  body { position: fixed; inset: 0; margin: 0; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+</style>
+</head>
+<body>
+<canvas id="screen" role="img"></canvas>
+<script id="wasm" type="text/plain">
+@WASM@
+</script>
+<script type="module">
+/* The launcher and the scenes are the C code of the terminal program, compiled by 'make web'. This page
+ * only tells them the size, the time and the keys, and draws the cells that come back. */
+const code = Uint8Array.from(atob(document.getElementById('wasm').textContent), c => c.charCodeAt(0));
+const grove = (await WebAssembly.instantiate(code)).instance.exports;
+grove._initialize?.();
+
+const text = at => {
+  const bytes = new Uint8Array(grove.memory.buffer, at);
+  return String.fromCharCode(...bytes.subarray(0, bytes.indexOf(0)));
+};
+const names = [];
+for (let at; (at = grove.scene_name(names.length));) names.push(text(at));
+
+const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
+
+const canvas = document.getElementById('screen'), c = canvas.getContext('2d'); /* not opaque: letters would get coloured edges */
+const FONT = 'grove, "Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace';
+await document.fonts.load('20px grove').catch(() => {}); /* a canvas does not wait for it */
+let w = 0, h = 0;   /* the picture in cells, */
+let cw = 0, ch = 0; /* and a cell in pixels of the screen */
+let base = 0;       /* height of the line the letters stand on, within a cell */
+let shown = null;   /* what the canvas shows, one number per cell */
+
+const color = i => {
+  if (i > 231) return `rgb(${Array(3).fill(8 + (i - 232) * 10)})`;
+  const level = [0, 95, 135, 175, 215, 255];
+  return `rgb(${[(i - 16) / 36, (i - 16) / 6 % 6, (i - 16) % 6].map(v => level[v | 0])})`;
+};
+const colors = Array.from({ length: 256 }, (_, i) => i < 16 ? '#000' : color(i));
+
+/* About 34 rows, so that a scene looks the same on every screen, but no fewer than 80 columns. */
+function measure() {
+  /* not innerWidth: on phones that grows with what sticks out of the page */
+  const dpr = devicePixelRatio || 1, wide = Math.floor(document.body.clientWidth * dpr), high = Math.floor(document.body.clientHeight * dpr);
+  cw = Math.max(3, Math.round(Math.min(high / 34 / 2, wide / 80, 15 * dpr)));
+  ch = cw * 2;
+  w = Math.min(1000, Math.max(1, Math.floor(wide / cw)));
+  h = Math.min(400, Math.max(1, Math.floor(high / ch)));
+  canvas.width = w * cw; canvas.height = h * ch;
+  canvas.style.width = canvas.width / dpr + 'px'; canvas.style.height = canvas.height / dpr + 'px';
+  c.font = `100px ${FONT}`;
+  c.font = `${cw / c.measureText('M').width * 100}px ${FONT}`; /* as wide as a cell, whichever font there is */
+  const m = c.measureText('M');
+  base = (ch - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
+  shown = new Uint32Array(w * h).fill(32);
+}
+
+function cell(x, y, glyph, fg) {
+  c.fillStyle = '#000'; c.fillRect(x, y, cw, ch);
+  if (glyph === 32) return;
+  c.fillStyle = colors[fg];
+  if (glyph >> 8 === 0x28) { /* Braille: drawn here, as few fonts have it */
+    for (let b = 0; b < 8; b++) if (glyph >> b & 1) {
+      const right = b === 7 || (b > 2 && b < 6), row = b > 5 ? 3 : b % 3;
+      c.beginPath(); c.arc(x + cw * (right ? .71 : .29), y + ch * (.256 + .182 * row), Math.max(.8, cw * .1), 0, 7); c.fill();
+    }
+    return;
+  }
+  c.save(); c.beginPath(); c.rect(x, y, cw, ch); c.clip();
+  c.fillText(String.fromCharCode(glyph), x, y + base);
+  c.restore();
+}
+
+function draw(at) {
+  const cells = new Uint32Array(grove.memory.buffer, at, w * h); /* glyph, colour, depth: see Cell in src/grove.h */
+  for (let i = 0; i < cells.length; i++) {
+    const v = (cells[i] & 0xffff) === 32 ? 32 : cells[i] & 0xffffff;
+    if (v === shown[i]) continue;
+    shown[i] = v;
+    cell(i % w * cw, Math.floor(i / w) * ch, v & 0xffff, v >> 16);
+  }
+}
+
+let scene, began = 0; /* what plays, -1 in the launcher, and since when */
+let last = 0, due = 0;
+function show(k) {
+  scene = k;
+  grove.start(k, w, h, random(), Date.now() / 1000, matchMedia('(pointer: coarse)').matches);
+  began = last = due = performance.now();
+  document.title = k < 0 ? 'grove' : `${names[k]} - grove`;
+  label();
+}
+function label() { canvas.setAttribute('aria-label', scene < 0 ? `launcher: ${text(grove.chosen())}` : names[scene]); }
+
+/* The address says what plays, '#night' for example, so a scene can be linked to and Back leads out of it. */
+function follow() {
+  const k = names.indexOf(location.hash.slice(1));
+  leaving = 0;
+  if (k !== scene) show(k);
+}
+function play(k) {
+  history.pushState({ launcher: true }, '', '#' + names[k]);
+  show(k);
+}
+let leaving = 0; /* since when; going back takes a moment, and then follow() is called */
+function leave() {
+  if (leaving && performance.now() - leaving < 1000) return;
+  if (history.state?.launcher) return leaving = performance.now(), history.back();
+  history.replaceState(null, '', location.href.split('#')[0]); /* somebody came straight to the scene */
+  show(-1);
+}
+
+/* The codes of src/launcher.h. Letters stand for themselves. */
+const KEYS = { ArrowLeft: 256, ArrowRight: 257, ArrowUp: 258, ArrowDown: 259, Home: 260, End: 261, Enter: 262, ' ': 262, Escape: 263, q: 263 };
+const POINT = 264, CLICK = 265;
+function press(code, e) {
+  const box = canvas.getBoundingClientRect(), at = (v, from, size, n) => Math.floor((v - from) / size * n);
+  const k = e ? grove.press(code, at(e.clientX, box.left, box.width, w), at(e.clientY, box.top, box.height, h), random()) : grove.press(code, 0, 0, random());
+  if (k >= 0) return play(k);
+  label(); due = 0;
+}
+addEventListener('keydown', e => {
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key, code = KEYS[key] || (/^[a-z]$/.test(key) ? key.charCodeAt(0) : 0);
+  if (!code || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault();
+  if (scene < 0) press(code);
+  else if (code === KEYS.Escape) leave();
+});
+addEventListener('pointermove', e => { if (scene < 0 && e.pointerType === 'mouse') press(POINT, e); });
+addEventListener('click', e => {
+  if (scene < 0) press(CLICK, e);
+  else if (performance.now() - began > 500) leave(); /* not with the second half of a double click on a tile */
+});
+
+function tick(now) {
+  requestAnimationFrame(tick); /* stops by itself while the page is out of sight */
+  if (now < due) return;
+  draw(grove.frame(Math.min(.25, Math.max(0, now - last) / 1000), Date.now() / 1000));
+  const step = 1000 / grove.fps();
+  last = now; due += step;
+  if (due < now - step) due = now; /* fell behind: skip, do not race to catch up */
+}
+addEventListener('resize', () => { measure(); grove.resize(w, h); due = 0; });
+addEventListener('popstate', follow);
+measure(); follow();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

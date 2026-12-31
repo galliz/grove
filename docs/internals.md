@@ -26,6 +26,9 @@
   chosen one are drawn in a second set of colours, about 30% darker.
 - `src/settings.c` has the settings, what each value means, and the file that keeps them.
 - `src/main.c` handles options, signals, the terminal and the clock.
+- `web/` has the [web page](https://galliz.github.io/grove/). It runs the same launcher and scenes, compiled to
+  WebAssembly: `web.c` stands in for `main.c`, and `page.html` draws the cells on a canvas, as `output.c` does for
+  a terminal. Only the settings are missing. The result is one file that loads nothing else.
 
 Every frame has a price in the terminal, however little changes in it, so each scene asks for no more
 of them than its movement needs: 12 to 18 per second where things move, 8 for the slow light of `aurora`
@@ -42,10 +45,13 @@ make -j scenes          bin/grove-<scene>, one program for each scene
 make -j test            unit tests, scene properties, pseudo-terminal tests
 make gallery            gallery/index.html, recorded from the renderer
 make measure            CPU and memory of every scene
+make web                bin/grove.html, the web page; needs Zig 0.17: make web ZIG=path/to/zig
 ```
 
 `tools/loop.py` made the looping pictures in the README. GitHub builds and tests every change with an older
-and a current GCC and with Clang, see `.github/workflows/tests.yml`.
+and a current GCC and with Clang, see `.github/workflows/tests.yml`. Once the tests pass, it also puts the web
+page online from `main`. `tools/font.py` cut the page's font out of Cascadia Mono; it is only needed again if grove
+uses a new character.
 
 ## The scenes
 

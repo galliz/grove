@@ -1154,6 +1154,51 @@ static void launcher_tests(void) {
     }
 }
 
+/* On a web page: no settings and no way to quit. Their place is empty and nothing stops there. */
+static void browser_tests(void) {
+    enum { TILES = 15 };
+    static Grove g;
+    const char *name[TILES + 1];
+    int x, y;
+    for (int k = 0; k <= TILES; k++) choose(k), name[k] = launcher_name();
+    grove_open(&g, &launcher, 10, 10, 1, 1.f);
+    for (int touch = 0; touch < 2; touch++) {
+        launcher_place = touch ? ON_TOUCHSCREEN : IN_BROWSER;
+        choose(TILES);
+        CHECK(launcher_name() == name[0], "after the last tile comes %s", launcher_name());
+        launcher_key(100, 30, (Key){.code = KEY_END});
+        CHECK(launcher_name() == name[TILES - 1], "the last tile is %s", launcher_name());
+        for (int w = 12; w <= 240; w += 6)
+            for (int h = 2; h <= 90; h += 4) {
+                grove_resize(&g, w, h);
+                for (int k = 0; k < TILES; k++) {
+                    for (int code = 'a'; code <= KEY_END; code = code == 'z' ? KEY_LEFT : code + 1) {
+                        choose(k);
+                        Choice c = launcher_key(w, h, (Key){.code = code});
+                        CHECK(c == STAY && launcher_name() != name[TILES], "browser %dx%d: key %d on %s leads to %s", w, h, code, name[k], launcher_name());
+                        if (code == KEY_DOWN) launcher_key(w, h, (Key){.code = KEY_UP});
+                        CHECK(code != KEY_DOWN || launcher_name() == name[k], "browser %dx%d: down and up from %s is %s", w, h, name[k], launcher_name());
+                    }
+                }
+                choose(w % TILES);
+                grove_frame(&g, 0);
+                CHECK(!find_text(&g, name[TILES], &x, &y) && !find_text(&g, "quit", &x, &y), "browser %dx%d shows settings or quit", w, h);
+                CHECK(find_text(&g, touch ? "tap play" : "arrows choose", &x, &y) || w < 24, "browser %dx%d does not say which keys there are", w, h);
+                for (int j = 0; j < h; j++)
+                    for (int i = 0; i < w; i += 5) {
+                        choose(0);
+                        Choice c = launcher_key(w, h, (Key){KEY_CLICK, i, j});
+                        CHECK((c == PLAY || (c == STAY && launcher_name() == name[0])) && launcher_name() != name[TILES], "browser %dx%d: a click at %d, %d leads to %s", w, h, i, j, launcher_name());
+                    }
+            }
+    }
+    launcher_place = IN_TERMINAL;
+    launcher_key(100, 30, (Key){.code = KEY_END});
+    CHECK(launcher_name() == name[TILES], "in a terminal the last tile is %s", launcher_name());
+    choose(0);
+    grove_close(&g);
+}
+
 static void settings_file(const char *path, const char *text) {
     FILE *f = fopen(path, "w");
     fputs(text, f);
@@ -1372,6 +1417,7 @@ static void core_tests(void) {
     mark_tests();
     rest_tests();
     launcher_tests();
+    browser_tests();
     settings_tests();
 }
 
